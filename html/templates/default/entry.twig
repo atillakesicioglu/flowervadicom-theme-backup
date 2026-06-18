@@ -1,0 +1,482 @@
+{% extends 'html/layouts/content-fluid.twig' %}
+{% block content %}
+    {% if theme.settings.marquee_status %}
+        {% set deviceStatus = theme.settings.marquee_device_status %}
+        {% if (deviceStatus.desktop and client.isDesktop) or (deviceStatus.mobile and (not client.isDesktop or client.isIos)) %}
+            <div class="marquee-wrapper marquee-wrapper">
+                <div class="marquee-content">
+                    <div class="marquee-content-group">
+                        {% for i in 1..12 %}
+                            {% set marqueeTextStatus = theme.settings["marquee_text_status_" ~ i] %}
+                            {% set marqueeText = theme.settings["marquee_text_" ~ i] %}
+                            {% set marqueeSvg = theme.settings["marquee_svg_" ~ i] %}
+                            {% if marqueeTextStatus %}
+                                <div>
+                                    {{ marqueeSvg }}
+                                    <span>{{ marqueeText }}</span>
+                                </div>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                    <div class="marquee-content-group">
+                        {% for i in 1..12 %}
+                            {% set marqueeTextStatus = theme.settings["marquee_text_status_" ~ i] %}
+                            {% set marqueeText = theme.settings["marquee_text_" ~ i] %}
+                            {% set marqueeSvg = theme.settings["marquee_svg_" ~ i] %}
+                            {% if marqueeTextStatus %}
+                                <div>
+                                    {{ marqueeSvg }}
+                                    <span>{{ marqueeText }}</span>
+                                </div>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+    {% endif %}
+    <div class="container">
+        {% if client.isDesktop == false %}
+            {% if theme.settings.category_banner_status %}
+                {% set deviceStatus = theme.settings.category_banner_device_status %}
+                {% if (deviceStatus.desktop and client.isDesktop) or (deviceStatus.mobile and (not client.isDesktop or client.isIos)) %}
+                    <div class="category-banner-wrapper">
+                        <div class="row">
+                            <div class="col-xl-10 offset-xl-1">
+                                <div class="category-banner-content row">
+                                    {% for i in 1..6 %}
+                                        {% set categoryBannerStatus = theme.settings["category_banner_status_" ~ i] %}
+                                        {% set categoryBannerTarget = theme.settings["category_banner_target_" ~ i] %}
+                                        {% set categoryBannerImage = theme.settings["category_banner_image_" ~ i] %}
+                                        {% set categoryBannerTitle = theme.settings["category_banner_title_" ~ i] %}
+                                        {% set categoryBannerLink = theme.settings["category_banner_link_" ~ i] %}
+                                        {% if categoryBannerStatus %}
+                                            <div class="col-auto">
+                                                <div class="category-banner">
+                                                    <a href="{{ categoryBannerLink }}"{% if categoryBannerTarget %} target="_blank"{% endif %}>
+                                                        <div class="category-banner-image">
+                                                            <img loading="lazy" decoding="async" src="{{ themeAsset(categoryBannerImage) }}" alt="{{ categoryBannerTitle }}" />
+                                                        </div>
+                                                        {% if categoryBannerTitle %}
+                                                            <div class="category-banner-title">
+                                                                <h2 class="section-title">{{ categoryBannerTitle }}</h2>
+                                                            </div>
+                                                        {% endif %}
+                                                    </a>
+                                                </div>
+                                            </div>
+                                        {% endif %}
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
+            {% endif %}
+        {% endif %}
+    </div>
+    {% if theme.settings.entry_slider_status %}
+        {% set deviceStatus = theme.settings.entry_slider_device_status %}
+        {% if (deviceStatus.desktop and client.isDesktop) or (deviceStatus.mobile and (not client.isDesktop or client.isIos)) %}
+            <div id="entry-slider">
+                <div>
+                    {% for i in 1..10 %}
+                        {% set entrySliderStatus = theme.settings["entry_slider_status_" ~ i] %}
+                        {% set entrySliderLink = theme.settings["entry_slider_link_" ~ i] %}
+                        {% set entrySliderTarget = theme.settings["entry_slider_target_" ~ i] %}
+                        {% set entrySliderTopTitle = theme.settings["entry_slider_top_title_" ~ i] %}
+                        {% set entrySliderTitle = theme.settings["entry_slider_title_" ~ i] %}
+                        {% set entrySliderSubTitle = theme.settings["entry_slider_sub_title_" ~ i] %}
+                        {% set entrySliderButtonTitle = theme.settings["entry_slider_button_title_" ~ i] %}
+                        {% set entrySliderImage = '' %}
+                        {% if client.isDesktop == true %}
+                            {% set entrySliderImage = theme.settings["entry_slider_image_" ~ i] %}
+                        {% else %}
+                            {% set entrySliderImage = theme.settings["entry_slider_mobile_image_" ~ i] %}
+                        {% endif %}
+                        {% if entrySliderStatus %}
+                            <div class="entry-slider entry-slider-{{i}}">
+                                <a href="{{entrySliderLink}}"{% if entrySliderTarget %} target="_blank"{% endif %}>
+                                    <div class="entry-slider-image">
+                                        {% set loadingDefault = '' %}
+                                        {% if loop.first %}
+                                            {% set loadingDefault %}
+                                                loading="eager" decoding="auto"
+                                            {% endset %}
+                                        {% else %}
+                                            {% set loadingDefault %}
+                                                loading="lazy" decoding="async"
+                                            {% endset %}
+                                        {% endif %}
+                                        <img {{ loadingDefault }} src="{{ themeAsset(entrySliderImage) }}" alt="">
+                                    </div>
+                                    {% if client.isDesktop == true %}
+                                        {% if entrySliderTopTitle or entrySliderTitle or entrySliderSubTitle or entrySliderButtonTitle %}
+                                            <div class="entry-slider-container">
+                                                <div class="container h-100">
+                                                    <div class="row align-items-center h-100">
+                                                        <div class="col-xl-5 offset-xl-1">
+                                                            <div class="entry-slider-content">
+                                                                {% if entrySliderTopTitle %}
+                                                                    <div class="entry-slider-top-title">
+                                                                        <h2 class="section-title">{{ entrySliderTopTitle }}</h2>
+                                                                    </div>
+                                                                {% endif %}
+                                                                {% if entrySliderTitle %}
+                                                                    <div class="entry-slider-title">
+                                                                        <p class="section-paragraph">{{ entrySliderTitle }}</p>
+                                                                    </div>
+                                                                {% endif %}
+                                                                {% if entrySliderSubTitle %}
+                                                                    <div class="entry-slider-sub-title">
+                                                                        <p class="section-paragraph">{{ entrySliderSubTitle }}</p>
+                                                                    </div>
+                                                                {% endif %}
+                                                                {% if entrySliderButtonTitle %}
+                                                                    <div class="entry-slider-button btn-effect-18">
+                                                                        <span>{{ entrySliderButtonTitle }}</span>
+                                                                    </div>
+                                                                {% endif %}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        {% endif %}
+                                    {% endif %}
+                                </a>
+                            </div>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+    {% endif %}
+    <div class="container">
+        {% if client.isDesktop == true %}
+            {% if theme.settings.category_banner_status %}
+                {% set deviceStatus = theme.settings.category_banner_device_status %}
+                {% if (deviceStatus.desktop and client.isDesktop) or (deviceStatus.mobile and (not client.isDesktop or client.isIos)) %}
+                    <div class="category-banner-wrapper">
+                        <div class="row">
+                            <div class="col-xl-10 offset-xl-1">
+                                <div class="category-banner-content row">
+                                    {% for i in 1..6 %}
+                                        {% set categoryBannerStatus = theme.settings["category_banner_status_" ~ i] %}
+                                        {% set categoryBannerTarget = theme.settings["category_banner_target_" ~ i] %}
+                                        {% set categoryBannerImage = theme.settings["category_banner_image_" ~ i] %}
+                                        {% set categoryBannerTitle = theme.settings["category_banner_title_" ~ i] %}
+                                        {% set categoryBannerLink = theme.settings["category_banner_link_" ~ i] %}
+                                        {% if categoryBannerStatus %}
+                                            <div class="col-auto">
+                                                <div class="category-banner">
+                                                    <a href="{{ categoryBannerLink }}"{% if categoryBannerTarget %} target="_blank"{% endif %}>
+                                                        <div class="category-banner-image">
+                                                            <img loading="lazy" decoding="async" src="{{ themeAsset(categoryBannerImage) }}" alt="{{ categoryBannerTitle }}" />
+                                                        </div>
+                                                        {% if categoryBannerTitle %}
+                                                            <div class="category-banner-title">
+                                                                <h2 class="section-title">{{ categoryBannerTitle }}</h2>
+                                                            </div>
+                                                        {% endif %}
+                                                    </a>
+                                                </div>
+                                            </div>
+                                        {% endif %}
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
+            {% endif %}
+        {% endif %}
+        {% if theme.settings.shipping_purpose_banner_status %}
+            {% set deviceStatus = theme.settings.shipping_purpose_banner_device_status %}
+            {% if (deviceStatus.desktop and client.isDesktop) or (deviceStatus.mobile and (not client.isDesktop or client.isIos)) %}
+                <div class="shipping-purpose-banner-wrapper">
+                    {% if theme.settings.shipping_purpose_banner_title %}
+                        <div class="shipping-purpose-banner-header">
+                            <h2 class="section-title">{{ theme.settings.shipping_purpose_banner_title }}</h2>
+                        </div>
+                    {% endif %}
+                    <div class="row">
+                        <div class="col-xl-10 offset-xl-1">
+                            <div class="shipping-purpose-banner-content row">
+                                {% for i in 1..5 %}
+                                    {% set shippingpurposeBannerStatus = theme.settings["shipping_purpose_banner_status_" ~ i] %}
+                                    {% set shippingpurposeBannerTarget = theme.settings["shipping_purpose_banner_target_" ~ i] %}
+                                    {% set shippingpurposeBannerImage = theme.settings["shipping_purpose_banner_image_" ~ i] %}
+                                    {% set shippingpurposeBannerTitle = theme.settings["shipping_purpose_banner_title_" ~ i] %}
+                                    {% set shippingpurposeBannerLink = theme.settings["shipping_purpose_banner_link_" ~ i] %}
+                                    {% if shippingpurposeBannerStatus %}
+                                        <div class="col-auto">
+                                            <div class="shipping-purpose-banner">
+                                                <a href="{{ shippingpurposeBannerLink }}"{% if shippingpurposeBannerTarget %} target="_blank"{% endif %}>
+                                                    <div class="shipping-purpose-banner-image">
+                                                        <img loading="lazy" decoding="async" src="{{ themeAsset(shippingpurposeBannerImage) }}" alt="{{ shippingpurposeBannerTitle }}" />
+                                                    </div>
+                                                    {% if shippingpurposeBannerTitle %}
+                                                        <div class="shipping-purpose-banner-title">
+                                                            <h2 class="section-title">{{ shippingpurposeBannerTitle }}</h2>
+                                                        </div>
+                                                    {% endif %}
+                                                </a>
+                                            </div>
+                                        </div>
+                                    {% endif %}
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+        {% endif %}
+        {% if theme.settings.entry_banner_status %}
+            {% set deviceStatus = theme.settings.entry_banner_device_status %}
+            {% if (deviceStatus.desktop and client.isDesktop) or (deviceStatus.mobile and (not client.isDesktop or client.isIos)) %}
+                <div class="entry-banner-wrapper">
+                    {% if theme.settings.entry_banner_title %}
+                        <div class="entry-banner-header">
+                            <h2 class="section-title">{{ theme.settings.entry_banner_title }}</h2>
+                        </div>
+                    {% endif %}
+                    <div class="row">
+                        <div class="col-xl-8 offset-xl-2">
+                            <div class="entry-banner-content row justify-content-center">
+                                {% for i in 1..4 %}
+                                    {% set entryBannerStatus = theme.settings["entry_banner_status_" ~ i] %}
+                                    {% set entryBannerTarget = theme.settings["entry_banner_target_" ~ i] %}
+                                    {% set entryBannerImage = theme.settings["entry_banner_image_" ~ i] %}
+                                    {% set entryBannerTitle = theme.settings["entry_banner_title_" ~ i] %}
+                                    {% set entryBannerSubTitle = theme.settings["entry_banner_sub_title_" ~ i] %}
+                                    {% set entryBannerLink = theme.settings["entry_banner_link_" ~ i] %}
+                                    {% set entryBannerButtonTitle = theme.settings["entry_banner_button_title_" ~ i] %}
+                                    {% if entryBannerStatus %}
+                                        <div class="col-auto">
+                                            <div class="entry-banner">
+                                                <a href="{{ entryBannerLink }}"{% if entryBannerTarget %} target="_blank"{% endif %}>
+                                                    <div class="entry-banner-image">
+                                                        <img loading="lazy" decoding="async" src="{{ themeAsset(entryBannerImage) }}" alt="{{ entryBannerTitle }}" />
+                                                    </div>
+                                                    {% if entryBannerTitle %}
+                                                        <div class="entry-banner-title">
+                                                            <h2 class="section-title">{{ entryBannerTitle }}</h2>
+                                                        </div>
+                                                    {% endif %}
+                                                </a>
+                                            </div>
+                                        </div>
+                                    {% endif %}
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+        {% endif %}
+        {% set productList = getProducts('home', {'limit': 20}) %}
+            {% if productList | length > 0 %}
+            {% set deviceStatus = theme.settings.home_products_device_status %}
+            {% if (deviceStatus.desktop and client.isDesktop) or (deviceStatus.mobile and (not client.isDesktop or client.isIos)) %}
+                <div class="default-products home-products">
+                    {% if theme.settings.home_products_title %}
+                        <div class="products-header">
+                            <h2 class="section-title">{{ theme.settings.home_products_title }}</h2>
+                        </div>
+                    {% endif %}
+                    <div class="products-content row">
+                        {% for item in productList %}
+                            <div class="col-auto">
+                                {% include 'html/snippets/showcase-item.twig' %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+        {% endif %}
+        {% if theme.settings.theme_banner_status %}
+            {% set deviceStatus = theme.settings.theme_banner_device_status %}
+            {% if (deviceStatus.desktop and client.isDesktop) or (deviceStatus.mobile and (not client.isDesktop or client.isIos)) %}
+                <div class="theme-banner-wrapper">
+                    <div class="row">
+                        {% for i in 1..4 %}
+                            {% set themeBannerStatus = theme.settings["theme_banner_status_" ~ i] %}
+                            {% set themeBannerTarget = theme.settings["theme_banner_target_" ~ i] %}
+                            {% set themeBannerImage = theme.settings["theme_banner_image_" ~ i] %}
+                            {% set themeBannerLink = theme.settings["theme_banner_link_" ~ i] %}
+                            {% set themeBannerButtonTitle = theme.settings["theme_banner_button_title_" ~ i] %}
+                            {% if themeBannerStatus %}
+                                <div class="col-md-6">
+                                    <div class="theme-banner">
+                                        <a href="{{ themeBannerLink }}"{% if themeBannerTarget %} target="_blank"{% endif %}>
+                                            <div class="theme-banner-image">
+                                                <img loading="lazy" decoding="async" src="{{ themeAsset(themeBannerImage) }}" alt="{{ themeBannerTitle }}" />
+                                            </div>
+                                            <div class="theme-banner-content">
+                                                {% if themeBannerButtonTitle %}
+                                                    <div class="theme-banner-button btn-effect-18">
+                                                        <span>{{ themeBannerButtonTitle }}</span>
+                                                    </div>
+                                                {% endif %}
+                                            </div>
+                                        </a>
+                                    </div>
+                                </div>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+        {% endif %}
+        {% set productList = getProducts('featured', {'limit': 20}) %}
+            {% if productList | length > 0 %}
+            {% set deviceStatus = theme.settings.featured_products_device_status %}
+            {% if (deviceStatus.desktop and client.isDesktop) or (deviceStatus.mobile and (not client.isDesktop or client.isIos)) %}
+                <div class="default-products featured-products">
+                    {% if theme.settings.featured_products_title %}
+                        <div class="products-header">
+                            <h2 class="section-title">{{ theme.settings.featured_products_title }}</h2>
+                        </div>
+                    {% endif %}
+                    <div class="products-content row">
+                        {% for item in productList %}
+                            <div class="col-auto">
+                                {% include 'html/snippets/showcase-item.twig' %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+        {% endif %}
+    </div>
+    {% if theme.settings.single_banner_status %}
+        {% set deviceStatus = theme.settings.single_banner_device_status %}
+        {% if (deviceStatus.desktop and client.isDesktop) or (deviceStatus.mobile and (not client.isDesktop or client.isIos)) %}
+            <div class="single-banner-wrapper">
+                <a href="{{ theme.settings.single_banner_link }}"{% if theme.settings.single_banner_target %} target="_blank"{% endif %}>
+                    <div class="single-banner-image">
+                        {% if client.isDesktop == true %}
+                            <img loading="lazy" decoding="async" src="{{ themeAsset(theme.settings.single_banner_image) }}" alt="{{ theme.settings.single_banner_tag_title }}" />
+                            {% else %}
+                            <img loading="lazy" decoding="async" src="{{ themeAsset(theme.settings.single_banner_mobile_image) }}" alt="{{ theme.settings.single_banner_tag_title }}" />
+                        {% endif %}
+                    </div>
+                    <div class="single-banner-container">
+                        <div class="container h-100">
+                            <div class="row align-items-center h-100">
+                                <div class="col-xl-5 offset-xl-1">
+                                    <div class="single-banner-content">
+                                        {% if theme.settings.single_banner_top_title %}
+                                            <div class="single-banner-top-title">
+                                                <h2 class="section-title">{{ theme.settings.single_banner_top_title }}</h2>
+                                            </div>
+                                        {% endif %}
+                                        {% if theme.settings.single_banner_title %}
+                                            <div class="single-banner-title">
+                                                <p class="section-paragraph">{{ theme.settings.single_banner_title }}</p>
+                                            </div>
+                                        {% endif %}
+                                        {% if theme.settings.single_banner_sub_title %}
+                                            <div class="single-banner-sub-title">
+                                                <p class="section-paragraph">{{ theme.settings.single_banner_sub_title }}</p>
+                                            </div>
+                                        {% endif %}
+                                        {% if theme.settings.single_banner_button_title %}
+                                            <div class="single-banner-button btn-effect-18">
+                                                <span>{{ theme.settings.single_banner_button_title }}</span>
+                                            </div>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </a>
+            </div>
+        {% endif %}
+    {% endif %}
+    <div class="container">
+        {% if theme.settings.entry_maps_status %}
+            {% set deviceStatus = theme.settings.entry_maps_device_status %}
+            {% if (deviceStatus.desktop and client.isDesktop) or (deviceStatus.mobile and (not client.isDesktop or client.isIos)) %}
+                <div class="entry-maps-wrapper">
+                    <div class="row">
+                        <div class="col-xl-10 offset-xl-1">
+                            <div class="entry-maps">
+                                <div class="row align-items-center">
+                                    <div class="col-md-7">
+                                        {% if theme.settings.entry_maps_link %}
+                                            <div class="entry-maps-left">
+                                                {{ theme.settings.entry_maps_link }}
+                                            </div>
+                                        {% endif %}
+                                    </div>
+                                    <div class="col-md-5">
+                                        <div class="entry-maps-content">
+                                            {% if theme.settings.entry_maps_title %}
+                                                <div class="entry-maps-title">
+                                                    <h2 class="section-title">{{ theme.settings.entry_maps_title }}</h2>
+                                                </div>
+                                            {% endif %}
+                                            {% if theme.settings.address %}
+                                                <div class="entry-address">
+                                                    <a href="https://www.google.com/maps?q={{ theme.settings.address }}" target="_blank">
+                                                        <span>{{ theme.settings.address }}</span>
+                                                    </a>
+                                                </div>
+                                            {% endif %}
+                                            {% if theme.settings.phone %}
+                                                <div class="entry-phone">
+                                                    <a href="tel:{{ theme.settings.phone | replace({' ': '','(': '',')': ''}) }}">
+                                                        <span>{{ theme.settings.phone }}</span>
+                                                    </a>
+                                                </div>
+                                            {% endif %}
+                                            {% if theme.settings.entry_maps_working_hours %}
+                                                <div class="entry-maps-working-hours">
+                                                    <p class="section-paragraph">{{ theme.settings.entry_maps_working_hours }}</p>
+                                                </div>
+                                            {% endif %}
+                                            {% if theme.settings.entry_maps_button %}
+                                                <div class="entry-maps-button">
+                                                    <a href="{{ theme.settings.entry_maps_button_link }}" target="_blank" class="btn-effect-18">
+                                                        <span>{{ theme.settings.entry_maps_button }}</span>
+                                                    </a>
+                                                </div>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+        {% endif %}
+        {% if theme.settings.seo_text_status %}
+            {% set deviceStatus = theme.settings.seo_text_device_status %}
+            {% if (deviceStatus.desktop and client.isDesktop) or (deviceStatus.mobile and (not client.isDesktop or client.isIos)) %}
+                <section class="seo-text">
+                    <div class="row">
+                        <div class="col-xl-10 offset-xl-1">
+                            {% if theme.settings.seo_text_title %}
+                                <h1 class="seo-text-title section-title">{{ theme.settings.seo_text_title }}</h1>
+                            {% endif %}
+                            {% if theme.settings.seo_text_sub_title %}
+                                <h2 class="seo-text-sub-title">{{ theme.settings.seo_text_sub_title }}</h2>
+                            {% endif %}
+                            {% if theme.settings.seo_text_content %}
+                            <div class="seo-text-content">
+                                <div class="scrollbar-inner">
+                                    <p class="section-paragraph">{{ theme.settings.seo_text_content }}</p>
+                                </div>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </section>
+            {% endif %}
+        {% endif %}
+    </div>
+{% endblock %}

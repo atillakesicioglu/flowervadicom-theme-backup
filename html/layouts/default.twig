@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="tr">
+	<head>
+		{% block page_styles %}{% endblock %}
+	</head>
+	<body class="current-page-{{ site.route.group }}-{{ site.route.name }}">
+		{% include 'html/snippets/header.twig' %}
+		<main id="main">
+			<div class="container">
+				{% block breadcrumb %}{% endblock %}
+                {% block headContent %}{% endblock %}
+                {% block categoryAndBrandFilter %}{% endblock %}
+                {% if site.route.group == "product-list" and site.route.name == "filter" %}
+                    <section class="section-sorting-view">
+                        {% block horizontalFilterMenu %}{% endblock %}
+                        {% block sortingOptions %}{% endblock %}
+                        {% include 'html/snippets/showcase/showcase-sorting-options.twig' %}
+                    </section>
+                {% endif %}
+                <section class="section-main{% if site.route.group == 'member' or filter_menu_view_type == 'vertical' %} section-container{% endif %}">
+                    {% if site.route.group == 'member' or filter_menu_view_type == 'vertical' %}
+                        <aside class="left-block">
+                            {{ macro_global('leftBlocks') }}
+                        </aside>
+                    {% endif %}
+                    <section class="content-block">
+                        {% block content %}{% endblock %}
+                    </section>
+                </section>
+			</div>
+		</main>
+        {% include 'html/snippets/footer.twig' %}
+		{% include 'html/snippets/scripts.twig' %}
+		{% block page_scripts %}{% endblock %}
+	</body>
+</html>

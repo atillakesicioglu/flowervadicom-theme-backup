@@ -1,0 +1,65 @@
+<div class="showcase-offered">
+	<div class="showcase-image-container">
+		<a class="showcase-label-container" href="{{ item.product.url }}" aria-label="Product Detail">
+			{% if item.product.realAmount == 0 %}
+                <div class="sold-out-label"><span>{{ theme.settings.label_soldout }}</span></div>
+			{% endif %}
+		</a>
+        <div class="showcase-image">
+            <a href="{{ item.product.url }}" title="{{ item.product.fullName }}">
+                <img loading="lazy" decoding="async" src="{{ item.product.primaryImage.thumbUrl | default(getNopicImageUrl()) }}"{% if item.product.primaryImage is null %} class="no-picture"{% endif%} alt="{{ item.product.primaryImage.alt | default(item.product.fullName) }}">
+            </a>
+        </div>
+	</div>
+	<div class="showcase-content">
+		<div class="showcase-title">
+			<a href="{{ item.product.url }}" title="{{ item.product.fullName }}">{{ item.product.fullName }}</a>
+		</div>
+		{% if preferences.sales_allowed %}
+			<div class="showcase-price{% if item.product.isDiscounted %} has-discount{% endif %}">
+				<div class="showcase-price-new">
+					{{ item.product.discountedPriceWithTax(preferences.default_currency) | money ~ ' ' ~ preferences.default_currency }}
+				</div>
+				{% if item.product.isDiscounted %}
+					<div class="showcase-price-old">
+						{{ item.product.priceWithTax(preferences.default_currency) | money ~ ' ' ~ preferences.default_currency }}
+					</div>
+				{% endif %}
+			</div>
+		{% endif %}
+		{% if preferences.sales_allowed %}
+			<div class="showcase-buttons">
+				{% if item.product.stockAmount > 0 %}
+					{% if item.product.realAmount > 0 %}
+						<a href="javascript:void(0);" class="add-to-cart-button" data-selector="add-to-cart" data-context="showcase" data-product-id="{{ item.product.id }}">
+							<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+								<path d="M6.91039 13.6666H19.8654C20.0552 13.6693 20.2396 13.5991 20.3852 13.4687C20.5308 13.3383 20.628 13.1564 20.6589 12.9559L21.9867 6.02266C22.0081 5.89796 22.0036 5.7698 21.9736 5.64717C21.9437 5.52455 21.8889 5.41045 21.8131 5.31295C21.7375 5.21543 21.6428 5.13686 21.5358 5.0828C21.4286 5.02872 21.3118 5.00047 21.1933 5H5L6.91039 13.6666ZM6.91039 13.6666L7.61538 17H18.0769" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+								<path d="M5 5L4.496 2.6C4.46834 2.4306 4.3947 2.27834 4.28755 2.169C4.1804 2.05967 4.04632 1.99996 3.908 2H2" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+								<path d="M16 22C15.4478 22 15 21.5522 15 21C15 20.4478 15.4478 20 16 20C16.5524 20 17 20.4478 17 21C17 21.5522 16.5524 22 16 22Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+								<path d="M10 22C9.44772 22 9 21.5522 9 21C9 20.4478 9.44772 20 10 20C10.5523 20 11 20.4478 11 21C11 21.5522 10.5523 22 10 22Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+							</svg>
+						</a>
+					{% else %}
+						<a href="javascript:void(0);" class="no-stock-button">
+							<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+								<path d="M6.91039 13.6666H19.8654C20.0552 13.6693 20.2396 13.5991 20.3852 13.4687C20.5308 13.3383 20.628 13.1564 20.6589 12.9559L21.9867 6.02266C22.0081 5.89796 22.0036 5.7698 21.9736 5.64717C21.9437 5.52455 21.8889 5.41045 21.8131 5.31295C21.7375 5.21543 21.6428 5.13686 21.5358 5.0828C21.4286 5.02872 21.3118 5.00047 21.1933 5H5L6.91039 13.6666ZM6.91039 13.6666L7.61538 17H18.0769" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+								<path d="M5 5L4.496 2.6C4.46834 2.4306 4.3947 2.27834 4.28755 2.169C4.1804 2.05967 4.04632 1.99996 3.908 2H2" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+								<path d="M16 22C15.4478 22 15 21.5522 15 21C15 20.4478 15.4478 20 16 20C16.5524 20 17 20.4478 17 21C17 21.5522 16.5524 22 16 22Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+								<path d="M10 22C9.44772 22 9 21.5522 9 21C9 20.4478 9.44772 20 10 20C10.5523 20 11 20.4478 11 21C11 21.5522 10.5523 22 10 22Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+							</svg>
+						</a>
+					{% endif %}
+				{% else %}
+					<a href="javascript:void(0);" class="no-stock-button">
+						<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+							<path d="M6.91039 13.6666H19.8654C20.0552 13.6693 20.2396 13.5991 20.3852 13.4687C20.5308 13.3383 20.628 13.1564 20.6589 12.9559L21.9867 6.02266C22.0081 5.89796 22.0036 5.7698 21.9736 5.64717C21.9437 5.52455 21.8889 5.41045 21.8131 5.31295C21.7375 5.21543 21.6428 5.13686 21.5358 5.0828C21.4286 5.02872 21.3118 5.00047 21.1933 5H5L6.91039 13.6666ZM6.91039 13.6666L7.61538 17H18.0769" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+							<path d="M5 5L4.496 2.6C4.46834 2.4306 4.3947 2.27834 4.28755 2.169C4.1804 2.05967 4.04632 1.99996 3.908 2H2" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+							<path d="M16 22C15.4478 22 15 21.5522 15 21C15 20.4478 15.4478 20 16 20C16.5524 20 17 20.4478 17 21C17 21.5522 16.5524 22 16 22Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+							<path d="M10 22C9.44772 22 9 21.5522 9 21C9 20.4478 9.44772 20 10 20C10.5523 20 11 20.4478 11 21C11 21.5522 10.5523 22 10 22Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+						</svg>
+					</a>
+				{% endif %}
+			</div>
+		{% endif %}
+	</div>
+</div>
