@@ -8,6 +8,7 @@
 		init: function () {
 			IdeaTheme.navigationMenu.init();
 			IdeaTheme.cart.init();
+            IdeaTheme.shippingRegionFees.init();
             IdeaTheme.addonProducts.init();
 			this.eventListener();
 			this.afterInit();
@@ -782,10 +783,39 @@
 			}
 		},
 
+        shippingRegionFees: {
+            fieldName: 'Gönderim Bölgesi',
+            regions: {
+                'PENDİK (+ 550.00TL)': 789
+            },
+
+            init: function () {
+                if (IdeaApp.helpers.getRouteGroup() !== 'product') {
+                    return;
+                }
+            },
+
+            getSelectedRegion: function () {
+                var $field = $('.product-customization-field[data-field-name="' + this.fieldName + '"] [data-selector="customization-form-field"]');
+                if (!$field.length) {
+                    return '';
+                }
+                return $.trim($field.val() || '');
+            },
+
+            getShippingProductId: function () {
+                var region = this.getSelectedRegion();
+                if (!region) {
+                    return null;
+                }
+                return this.regions[region] || null;
+            }
+        },
+
         addonProducts: {
-            pendingAddonId: null,
+            pendingProductIds: [],
             isChaining: false,
-            isAddingAddon: false,
+            isAddingChained: false,
             isProcessing: false,
 
             init: function () {
@@ -849,12 +879,24 @@
                 });
             },
 
-            shouldChainAddon: function () {
-                if (this.isAddingAddon || this.isProcessing) {
-                    return false;
+            buildCheckoutQueue: function () {
+                var queue = [];
+                var shippingProductId = IdeaTheme.shippingRegionFees.getShippingProductId();
+                if (shippingProductId) {
+                    queue.push(String(shippingProductId));
                 }
                 var addon = this.getSelectedAddon();
-                return !!(addon && addon.id);
+                if (addon && addon.id) {
+                    queue.push(String(addon.id));
+                }
+                return queue;
+            },
+
+            shouldChainProducts: function () {
+                if (this.isAddingChained || this.isProcessing) {
+                    return false;
+                }
+                return this.buildCheckoutQueue().length > 0;
             },
 
             lockDetailAddToCart: function (lock) {
@@ -866,17 +908,19 @@
                 }
             },
 
-            beginCheckout: function (addonId) {
-                this.pendingAddonId = addonId;
-                this.isChaining = true;
-                this.isProcessing = true;
-                this.lockDetailAddToCart(true);
+            beginCheckout: function (productIds) {
+                this.pendingProductIds = (productIds || []).slice();
+                this.isChaining = this.pendingProductIds.length > 0;
+                this.isProcessing = this.isChaining;
+                if (this.isChaining) {
+                    this.lockDetailAddToCart(true);
+                }
             },
 
             clearCheckout: function () {
-                this.pendingAddonId = null;
+                this.pendingProductIds = [];
                 this.isChaining = false;
-                this.isAddingAddon = false;
+                this.isAddingChained = false;
                 this.isProcessing = false;
                 this.lockDetailAddToCart(false);
             },
@@ -885,28 +929,11 @@
                 window.location.href = IdeaApp.routing.generate('/sepet');
             },
 
-            addPendingAddon: function ($mainElement, mainResponse) {
+            addPendingChainedProducts: function ($mainElement, mainResponse) {
                 var self = this;
-                var addonId = self.pendingAddonId;
-                if (!addonId) {
+                var productId = self.pendingProductIds.shift();
+                if (!productId) {
                     self.clearCheckout();
-                    $mainElement.removeClass('btn-loading');
-                    self.redirectToCart();
-                    return;
-                }
-
-                self.isAddingAddon = true;
-                var $addonButton = $('<a href="javascript:void(0);"></a>')
-                    .attr('data-selector', 'add-to-cart')
-                    .attr('data-context', 'showcase')
-                    .attr('data-product-id', addonId)
-                    .attr('data-quantity', '1');
-
-                var savedPostPersist = IdeaCart.listeners.postPersist;
-                IdeaCart.listeners.postPersist = function (addonElement, addonResponse) {
-                    IdeaCart.listeners.postPersist = savedPostPersist;
-                    self.clearCheckout();
-                    addonElement.removeClass('btn-loading');
                     $mainElement.removeClass('btn-loading');
 
                     if (mainResponse && mainResponse.success && IdeaTheme.cart && typeof IdeaTheme.cart.showYourCartLabel === 'function') {
@@ -914,17 +941,33 @@
                     }
 
                     self.updateCartContainerSafe();
+                    self.redirectToCart();
+                    return;
+                }
 
-                    if (!addonResponse.success && typeof IdeaApp.plugins !== 'undefined' && IdeaApp.plugins.notification) {
-                        IdeaApp.plugins.notification('Ek ürün sepete eklenemedi.', 'warning');
+                self.isAddingChained = true;
+                var $chainButton = $('<a href="javascript:void(0);"></a>')
+                    .attr('data-selector', 'add-to-cart')
+                    .attr('data-context', 'showcase')
+                    .attr('data-product-id', productId)
+                    .attr('data-quantity', '1');
+
+                var savedPostPersist = IdeaCart.listeners.postPersist;
+                IdeaCart.listeners.postPersist = function (chainElement, chainResponse) {
+                    IdeaCart.listeners.postPersist = savedPostPersist;
+                    self.isAddingChained = false;
+                    chainElement.removeClass('btn-loading');
+
+                    if (!chainResponse.success && typeof IdeaApp.plugins !== 'undefined' && IdeaApp.plugins.notification) {
+                        IdeaApp.plugins.notification('Sepete eklenirken bir sorun oluştu.', 'warning');
                     }
 
-                    self.redirectToCart();
+                    self.addPendingChainedProducts($mainElement, mainResponse);
                 };
 
-                IdeaCart.addItem($addonButton, {
+                IdeaCart.addItem($chainButton, {
                     anticsrf: typeof anticsrf !== 'undefined' ? anticsrf : '',
-                    productId: addonId,
+                    productId: productId,
                     quantity: 1
                 });
             },
@@ -1201,16 +1244,15 @@
             overrideListeners: function () {
                 var self = this;
                 IdeaCart.listeners.prePersist = function (element) {
-                    if (IdeaTheme.addonProducts.isAddingAddon) {
+                    if (IdeaTheme.addonProducts.isAddingChained) {
                         element.addClass('btn-loading');
                         return;
                     }
                     if (IdeaTheme.addonProducts.isProcessing) {
                         return;
                     }
-                    if (IdeaTheme.addonProducts.shouldChainAddon() && element.attr('data-context') === 'detail') {
-                        var addon = IdeaTheme.addonProducts.getSelectedAddon();
-                        IdeaTheme.addonProducts.beginCheckout(addon.id);
+                    if (IdeaTheme.addonProducts.shouldChainProducts() && element.attr('data-context') === 'detail') {
+                        IdeaTheme.addonProducts.beginCheckout(IdeaTheme.addonProducts.buildCheckoutQueue());
                     }
                     element.addClass('btn-loading');
                 };
@@ -1221,8 +1263,8 @@
                         element.removeClass('btn-loading');
                         return;
                     }
-                    if (IdeaTheme.addonProducts.isChaining && IdeaTheme.addonProducts.pendingAddonId && element.attr('data-context') === 'detail') {
-                        IdeaTheme.addonProducts.addPendingAddon(element, response);
+                    if (IdeaTheme.addonProducts.isChaining && IdeaTheme.addonProducts.pendingProductIds.length && element.attr('data-context') === 'detail') {
+                        IdeaTheme.addonProducts.addPendingChainedProducts(element, response);
                         return;
                     }
                     element.removeClass('btn-loading');
