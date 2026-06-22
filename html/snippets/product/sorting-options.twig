@@ -1,0 +1,42 @@
+{% set hasSortingOptions = (showcase.items | length > 0) %}
+{% if hasSortingOptions %}
+    <div id="filter-wrapper" class="{{ 1 in theme.settings.display_sorting_options ? 'has-sorting-option ' : '' }}">
+        <div class="filter-wrapper-header">
+            {% if preferences.use_filter_block_menu %}
+                <div class="filter-options-title openbox" data-target="filter-menu" data-overlay="true" data-close="true" data-mode="custom">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M11.9333 15.8915C11.9333 16.3998 11.5999 17.0665 11.1749 17.3248L9.99997 18.0831C8.9083 18.7581 7.39163 17.9998 7.39163 16.6498V12.1915C7.39163 11.5998 7.0583 10.8415 6.71663 10.4248L3.51661 7.05813C3.09161 6.63313 2.7583 5.88314 2.7583 5.37481V3.44147C2.7583 2.43313 3.51665 1.6748 4.44165 1.6748H15.5583C16.4833 1.6748 17.2416 2.43313 17.2416 3.35813V5.20813C17.2416 5.88313 16.8166 6.7248 16.4 7.14147" stroke="black" stroke-width="1.5" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M13.3918 13.7667C14.8645 13.7667 16.0585 12.5728 16.0585 11.1C16.0585 9.62727 14.8645 8.43335 13.3918 8.43335C11.919 8.43335 10.7251 9.62727 10.7251 11.1C10.7251 12.5728 11.919 13.7667 13.3918 13.7667Z" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M16.5584 14.2667L15.7251 13.4333" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    {{ getLang("_ProductListFilterTitle_") }}
+                    <span></span>
+                </div>
+            {% endif %}
+            {% if 1 in theme.settings.display_sorting_options %}
+                <div class="sorting-options-title openbox" data-target="sorting-options-content" data-mode="custom">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M7.50853 17.0834L3.3252 12.9084" stroke="black" stroke-width="1.5" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M7.5083 2.91675V17.0834" stroke="black" stroke-width="1.5" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M12.4917 2.91675L16.675 7.09175" stroke="black" stroke-width="1.5" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M12.4917 17.0834V2.91675" stroke="black" stroke-width="1.5" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    {{ getLang("_ProductListSortingOptionsTitle_") }}
+                </div>
+            {% endif %}
+            {% if theme.settings.display_showcase_sorting_options %}
+                <div class="mobile-filter-order-button">
+                    <span data-selector="single-sorting">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16 6L8.90909 6L6.72727 6L4 6" stroke="black" stroke-width="1.5" stroke-linejoin="round"/><path d="M16 10L8.90909 10L6.72727 10L4 10" stroke="black" stroke-width="1.5" stroke-linejoin="round"/><path d="M16 14L8.90909 14L6.72727 14L4 14" stroke="black" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                    </span>
+                    <span class="active" data-selector="dual-sorting">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M8 4V11.0909V13.2727V16" stroke="black" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 4V11.0909V13.2727V16" stroke="black" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                    </span>
+                </div>
+            {% endif %}
+        </div>
+        <div class="filter-wrapper-content">
+            {% include 'html/snippets/_system/showcase/sorting-options.twig' %}
+        </div>
+    </div>
+{% endif %}

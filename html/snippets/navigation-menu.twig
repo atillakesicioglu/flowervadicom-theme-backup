@@ -1,0 +1,117 @@
+{% if navigationMenu.categories | length > 0 or site.menu_items.row1 | length > 0 or site.menu_items.row2 | length > 0 %}
+    <nav id="navigation">
+        <div class="category-level-1">
+            <ul>
+                {% set nopicImageUrl = getNopicImageUrl() %}
+                {% set nopicFilename = nopicImageUrl | split('?') | first | split('/') | last %}
+                {% for firstLevelCategory in navigationMenu.categories %}
+                    {% set hasThirdLevelMenu = false %}
+                    {% for secondLevelCategory in firstLevelCategory.subCategories %}
+                        {% if secondLevelCategory.subCategories | length > 0 %}
+                            {% set hasThirdLevelMenu = true %}
+                        {% endif %}
+                    {% endfor %}
+                    <li {% if firstLevelCategory.subCategories | length > 0 %}class="has-sub-category"{% endif %} data-selector="first-level-navigation">
+                        <a href="{{ firstLevelCategory.url }}" title="{{ firstLevelCategory.name }}">
+                            <span>{{ firstLevelCategory.name }}</span>
+                            {% if firstLevelCategory.subCategories | length > 0 %}
+                                <svg class="first-level-dropdown-arrow" width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                            {% endif %}
+                        </a>
+                        {% if firstLevelCategory.subCategories | length > 0 %}
+                            <div class="sub-category category-level-2{% if not hasThirdLevelMenu %} simple-grid-menu{% endif %}">
+                                <div class="container">
+                                    <div class="navigation-container">
+                                        <div class="row">
+                                            <div class="col-xl-10 offset-xl-1">
+                                                <ul class="navigation-category-list">
+                                                    {% for secondLevelCategory in firstLevelCategory.subCategories %}
+                                                        <li class="{% if hasThirdLevelMenu and secondLevelCategory.subCategories | length > 0 %}has-sub-category{% endif %} {% if hasThirdLevelMenu and loop.first %}active{% endif %}">
+                                                            <a href="{{ secondLevelCategory.url }}" title="{{ secondLevelCategory.name }}">
+                                                                <span>{{ secondLevelCategory.name }}</span>
+                                                                {% if hasThirdLevelMenu and secondLevelCategory.subCategories | length > 0 %}
+                                                                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                                        <path d="M6.66675 2.5L14.1667 10L6.66675 17.5" stroke="black" stroke-width="1.5" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+                                                                    </svg>
+                                                                {% endif %}
+                                                            </a>
+                                                            {% if hasThirdLevelMenu and secondLevelCategory.subCategories | length > 0 %}
+                                                                {% if navigationMenu.settings.thirdLevelCategoryCount > 0 %}
+                                                                    {% set thirdLevelCategoryLimit = navigationMenu.settings.thirdLevelCategoryCount %}
+                                                                {% else %}
+                                                                    {% set thirdLevelCategoryLimit = secondLevelCategory.subCategories | length %}
+                                                                {% endif %}
+                                                                <div class="sub-category category-level-3">
+                                                                    <ul>
+                                                                        {% for thirdLevelCategory in secondLevelCategory.subCategories | slice(0,thirdLevelCategoryLimit) %}
+                                                                        {% set hasNoThirdPicture = thirdLevelCategory.imageUrl and nopicFilename in thirdLevelCategory.imageUrl %}
+                                                                            <li class="{% if navigationMenu.settings.useCategoryImage %}navigation-category-image{% endif %}">
+                                                                                <a href="{{ thirdLevelCategory.url }}" title="{{ thirdLevelCategory.name }}">
+                                                                                    {% if navigationMenu.settings.useCategoryImage %}
+                                                                                        <div {% if hasNoThirdPicture %}class="no-picture"{% endif %}>
+                                                                                            <img loading="lazy" decoding="async" src="{{ thirdLevelCategory.imageUrl | default(getNopicImageUrl()) }}" alt="{{ thirdLevelCategory.name }}"/>
+                                                                                        </div>
+                                                                                    {% endif %}
+                                                                                    <span>{{ thirdLevelCategory.name }}</span>
+                                                                                </a>
+                                                                            </li>
+                                                                        {% endfor %}
+                                                                        {% if navigationMenu.settings.thirdLevelCategoryCount > 0 and secondLevelCategory.subCategories | length > navigationMenu.settings.thirdLevelCategoryCount %}
+                                                                            <li class="navigation-show-all">
+                                                                                <a href="{{ secondLevelCategory.url }}">{{ theme.settings.navigation_showall }}</a>
+                                                                            </li>
+                                                                        {% endif %}
+                                                                    </ul>
+                                                                </div>
+                                                            {% endif %}
+                                                        </li>
+                                                    {% endfor %}
+                                                </ul>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        {% endif %}
+                    </li>
+                {% endfor %}
+                {% if site.menu_items.row1 | length > 0 %}
+                    {% for menu_item in site.menu_items.row1 %}
+                        <li>
+                            <a href="{{ menu_item.link }}" target="{{ menu_item.target }}" rel="noopener"><span>{{ menu_item.label }}</span></a>
+                        </li>
+                    {% endfor %}
+                {% endif %}
+                {% if site.menu_items.row2 | length > 0 %}
+                    {% for menu_item in site.menu_items.row2 %}
+                        <li>
+                            <a href="{{ menu_item.link }}" target="{{ menu_item.target }}" rel="noopener"><span>{{ menu_item.label }}</span></a>
+                        </li>
+                    {% endfor %}
+                {% endif %}
+            </ul>
+        </div>
+    </nav>
+    <script>
+        var navigationMenu = {{ navigationMenu | json_encode }};
+        
+        document.addEventListener("DOMContentLoaded", function() {
+            var categoryLists = document.querySelectorAll('.navigation-category-list');
+            
+            categoryLists.forEach(function(list) {
+                var listItems = list.querySelectorAll(':scope > li');
+                
+                listItems.forEach(function(item) {
+                    item.addEventListener('mouseenter', function() {
+                        listItems.forEach(function(el) {
+                            el.classList.remove('active');
+                        });
+                        this.classList.add('active');
+                    });
+                });
+            });
+        });
+    </script>
+{% endif %}

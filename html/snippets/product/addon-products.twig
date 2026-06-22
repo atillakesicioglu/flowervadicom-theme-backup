@@ -1,0 +1,60 @@
+{% if theme.settings.addon_products_status %}
+    {% set hasAddonProduct = false %}
+    {% for addonIndex in 1..12 %}
+        {% if theme.settings['addon_product_' ~ addonIndex ~ '_id'] | default('') | trim %}
+            {% set hasAddonProduct = true %}
+        {% endif %}
+    {% endfor %}
+
+    {% if hasAddonProduct %}
+        {% set addonGroupTitle = theme.settings.addon_products_group_title | default('Ek Ürünler') | trim %}
+        <div class="product-addon-products" data-selector="product-addon-products">
+            {% if theme.settings.addon_products_title %}
+                <h3 class="product-addon-section-title">{{ theme.settings.addon_products_title }}</h3>
+            {% endif %}
+            <div class="product-addon-groups">
+                <div class="product-addon-group is-open" data-selector="product-addon-group">
+                    <button type="button" class="product-addon-group-toggle" data-selector="product-addon-group-toggle" aria-expanded="true">
+                        <span class="product-addon-group-title">{{ addonGroupTitle }}</span>
+                        <span class="product-addon-group-selected" data-selector="product-addon-group-selected"></span>
+                        <span class="product-addon-group-arrow" aria-hidden="true"></span>
+                    </button>
+                    <div class="product-addon-group-body" data-selector="product-addon-group-body">
+                        {% for addonIndex in 1..12 %}
+                            {% set addonProductId = theme.settings['addon_product_' ~ addonIndex ~ '_id'] | default('') | trim %}
+                            {% if addonProductId %}
+                                {% set addonName = theme.settings['addon_product_' ~ addonIndex ~ '_name'] | default('') | trim %}
+                                {% set addonDisplayPrice = theme.settings['addon_product_' ~ addonIndex ~ '_price'] | default('') | trim %}
+                                {% set addonImage = theme.settings['addon_product_' ~ addonIndex ~ '_image'] | default('') | trim %}
+                                <button type="button"
+                                    class="product-addon-card"
+                                    data-selector="product-addon-card"
+                                    data-product-id="{{ addonProductId }}"
+                                    data-price="{{ addonDisplayPrice | replace({',': '.', ' ': ''}) }}"
+                                    aria-pressed="false">
+                                    <span class="product-addon-card-media">
+                                        {% if addonImage %}
+                                            <img src="{{ themeAsset(addonImage) }}" alt="{{ addonName ? addonName : ('Urun ' ~ addonProductId) }}" loading="lazy" />
+                                        {% else %}
+                                            <img src="{{ getNopicImageUrl() }}" alt="{{ addonName ? addonName : ('Urun ' ~ addonProductId) }}" loading="lazy" />
+                                        {% endif %}
+                                    </span>
+                                    <span class="product-addon-card-content">
+                                        <span class="product-addon-card-title" data-selector="product-addon-card-title">
+                                            {{ addonName ? addonName : ('Urun #' ~ addonProductId) }}
+                                        </span>
+                                        {% if addonDisplayPrice %}
+                                            <span class="product-addon-card-price">
+                                                (+ {{ addonDisplayPrice | replace({',': '.'}) }} {{ preferences.default_currency }})
+                                            </span>
+                                        {% endif %}
+                                    </span>
+                                </button>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+{% endif %}

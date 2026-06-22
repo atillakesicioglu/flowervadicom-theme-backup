@@ -1,0 +1,1394 @@
+;(function ($, w) {
+	'use strict';
+	if (!w.jQuery) {
+		throw 'IdeaApp: jQuery not found';
+	}
+	w.IdeaTheme = {
+
+		init: function () {
+			IdeaTheme.navigationMenu.init();
+			IdeaTheme.cart.init();
+            IdeaTheme.addonProducts.init();
+			this.eventListener();
+			this.afterInit();
+		},
+
+		afterInit: function () {
+			this.cart.updateCartContainer();
+			this.initLazyLoad();
+			if (this[IdeaApp.helpers.getRouteGroup()] !== undefined) {
+				this[IdeaApp.helpers.getRouteGroup()].init();
+			}
+			this.login.init();
+            this.dropBox.init();
+            this.bannerTitle();
+            if (IdeaApp.helpers.getRouteGroup() == 'product-list' || IdeaApp.helpers.getRouteGroup() == 'combine-list') {
+                this.hasFilterOption();
+            }
+            if (IdeaApp.helpers.getRouteName() == 'filter') {
+                {% if theme.settings.display_showcase_sorting_options %}
+                    this.showcaseSorting.init();
+                {% endif %}
+            }
+            this.headerTextSlider('.header-top-bar');
+            this.entrySlider('#entry-slider > div');
+            this.categoryBannerSlider('.category-banner-wrapper .category-banner-content');
+            this.shippingpurposeBannerSlider('.shipping-purpose-banner-wrapper .shipping-purpose-banner-content');
+            this.entryBannerSlider('.entry-banner-wrapper .entry-banner-content');
+            this.initSlider('.home-products .products-content');
+            this.initSlider('.featured-products .products-content');
+            if (IdeaApp.helpers.matchMedia('(min-width: 992px)')) {
+                this.showcaseImageSlider('.showcase');
+            }
+		},
+
+        hasFilterOption: function(){
+            IdeaApp[IdeaApp.helpers.getRouteGroup()].filter.checkFilterMenu = function(){
+                if (!IdeaApp.helpers.matchMedia('(max-width: 991px)')) {
+                    $('.filter-options-title').parents('#filter-wrapper').removeClass('has-filter-option');
+                    return;
+                }
+                if ($('.filter-menu .filter-menu-groups').length > 0 || $('.horizontal-filter-menu .filter-menu-groups').length > 0) {
+                    $('.filter-options-title').parents('#filter-wrapper').addClass('has-filter-option');
+                    var selectedItemCount = $('.filter-menu-selected-item').length;
+                    if (selectedItemCount > 0) {
+                        $('.filter-options-title span').text('(' + selectedItemCount + ')');
+                    }
+                }
+            }
+        },
+
+        dropBox: {
+            selector: '.dropbox',
+            speed: 200,
+            activeClass: 'active',
+            targetClass: 'dropbox-content',
+            closeClass: 'dropbox-close',
+            activeBox: null,
+
+            init: function () {
+                this.mouseup();
+                this.eventListener();
+            },
+
+            click: function (element) {
+                let self = this,
+                target = $('.' + element.data('target'));
+                $('body').find('.dropbox-overlay').remove();
+                if (element.hasClass(this.activeClass)) {
+                    this.reset();
+                } else {
+                    switch (element.attr('data-mode')) {
+                        case 'fade':
+                            this.show(target);
+                            break;
+                        default:
+                            this.slideDown(target);
+                            break;
+                    }
+                    this.reset();
+                    this.mouseup();
+                    this.addClasses(element);
+                    this.activeBox = element;
+                    if (element.data('close')) {
+                        target.append('<div class="' + self.closeClass + '" />');
+                    }
+                    if (element.data('overlay')) {
+                        $('body').append('<div class="dropbox-overlay" />');
+                        $('.dropbox-overlay').show();
+                    }
+                }
+            },
+
+            mouseup: function () {
+                var self = this;
+                $(document).bind('mouseup tap', function (e) {
+                    if (!$('.' + self.targetClass).is(e.target) && $('.' + self.targetClass).has(e.target).length == 0 && !$(self.selector).is(e.target) && !$(self.selector).find('*').is(e.target)) {
+                        self.reset();
+                    }
+                });
+            },
+
+            addClasses: function (element) {
+                $(this.selector).removeClass(this.activeClass);
+                $('body').addClass(element.data('target') + '-active');
+                element.addClass(this.activeClass);
+            },
+
+            show: function (element) {
+                element.stop(true, true).fadeIn(100);
+            },
+
+            hide: function (element) {
+                element.stop(true).fadeOut(100);
+            },
+
+            slideDown: function (element) {
+                element.stop(true, true).slideDown(100);
+            },
+
+            slideUp: function (element) {
+                element.stop(true).slideUp(100);
+            },
+
+            reset: function () {
+                if (this.activeBox) {
+                    var target = this.activeBox.data('target');
+                    switch (this.activeBox.data('mode')) {
+                        case 'fade':
+                            this.hide($('.' + target));
+                            break;
+                        default:
+                            this.slideUp($('.' + target));
+                            break;
+                    }
+                    $('body').removeClass(target + '-active');
+                    this.activeBox = null;
+                }
+                $(this.selector).removeClass(this.activeClass);
+                $('.dropbox-overlay').hide();
+                $(document).unbind('mouseup');
+            },
+
+            eventListener: function () {
+                var self = this;
+                $(document).on('click tap', self.selector, function () {
+                    self.click($(this));
+                    if ($(this).parents('.showcase').length > 0) {
+                        $(this).parents('.showcase').find('.showcase-variant-single-group-parent').parents('.showcase-variant-content').addClass('variant-loading');
+                        IdeaTheme.variant.firstVariantClickControl($(this));
+                    }
+                });
+                $(document).on('click tap', '.' + self.closeClass, function () {
+                    self.reset();
+                });
+            }
+        },
+
+        showcaseImageSlider: function(element) {
+            $(element).each(function(){
+                if ($(this).hasClass('slide-active')) {
+                    return;
+                }
+                var thumbs = $(this).find('.showcase-thumbs-image a'),
+                    thumbsLength = thumbs.length,
+                    thumbsWidth = 100 / thumbsLength;
+                $(this).find('.showcase-thumbs-image a').css('width',''+thumbsWidth+'%');
+                $('.showcase-image-dots button:first-child').addClass('active');
+                thumbs.on('mouseenter',function() {
+                    var imageData = $(this).data('thumb'),
+                        thumbsIndex = $(this).index();
+                    $(this).parents('.showcase-image').find('.showcase-image-dots button').eq(thumbsIndex).addClass('active').siblings().removeClass('active');
+                    $(this).parents('.showcase-image').find('.showcase-image-item img').attr('src',imageData);
+                    $(this).parents('.showcase-image').find('.showcase-image-item img').attr('data-src',imageData);
+                });
+                $(this).on('mouseleave', function(){
+                    var showcaseImageFirst = thumbs.eq(0).attr('data-thumb');
+                    $(this).find('.showcase-image-item a img').attr('src', showcaseImageFirst);
+                });
+                $(this).addClass('slide-active');
+            });
+        },
+
+        entryBannerSlider: function (element) {
+            if ($(element).length == 0) {
+                return;
+            }
+            $(element).slick({
+                autoplay: true,
+                autoplaySpeed: 6000,
+                arrows: false,
+                dots: false,
+                infinite: false,
+                speed: 300,
+                slidesToShow: 4,
+                slidesToScroll: 4,
+                prevArrow: `
+                    <button type="button" class="slick-prev" aria-label="Previous">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M12.4955 14.9946L7.49731 9.9964L12.4955 4.9982" stroke="#0A0A0A" stroke-width="1.24955" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+                `,
+                nextArrow: `
+                    <button type="button" class="slick-next" aria-label="Next">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M7.49731 14.9946L12.4955 9.9964L7.49731 4.9982" stroke="#0A0A0A" stroke-width="1.24955" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+                `,
+                responsive: [
+                    {
+                        breakpoint: 575,
+                        settings: {
+                            slidesToShow: 2,
+                            slidesToScroll: 2,
+                            dots: true
+                        }
+                    }
+                ]
+            });
+            var dots = $(element).find('.slick-dots');
+            if (dots.find('li').length <= 1) {
+                dots.hide();
+            }
+            $(element).on('afterChange', function(event, slick, currentSlide){
+                if((slick.$slides.length - slick.options.slidesToShow) <= currentSlide){
+                    $(element).slick('slickPause');
+                    setTimeout(function(){
+                        $(element).slick('slickGoTo',0);
+                        $(element).slick('slickPlay');
+                    }, $(element).slick('slickGetOption', 'autoplaySpeed'));
+                }
+            });
+        },
+
+        shippingpurposeBannerSlider: function (element) {
+            if ($(element).length == 0) {
+                return;
+            }
+            $(element).slick({
+                autoplay: true,
+                autoplaySpeed: 6000,
+                arrows: false,
+                dots: false,
+                infinite: false,
+                speed: 300,
+                slidesToShow: 5,
+                slidesToScroll: 5,
+                prevArrow: `
+                    <button type="button" class="slick-prev" aria-label="Previous">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M12.4955 14.9946L7.49731 9.9964L12.4955 4.9982" stroke="#0A0A0A" stroke-width="1.24955" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+                `,
+                nextArrow: `
+                    <button type="button" class="slick-next" aria-label="Next">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M7.49731 14.9946L12.4955 9.9964L7.49731 4.9982" stroke="#0A0A0A" stroke-width="1.24955" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+                `,
+                responsive: [
+                    {
+                        breakpoint: 1199,
+                        settings: {
+                            slidesToShow: 3,
+                            slidesToScroll: 3,
+                            dots: true
+                        }
+                    },
+                    {
+                        breakpoint: 575,
+                        settings: {
+                            slidesToShow: 2,
+                            slidesToScroll: 2,
+                            dots: true
+                        }
+                    }
+                ]
+            });
+            var dots = $(element).find('.slick-dots');
+            if (dots.find('li').length <= 1) {
+                dots.hide();
+            }
+            $(element).on('afterChange', function(event, slick, currentSlide){
+                if((slick.$slides.length - slick.options.slidesToShow) <= currentSlide){
+                    $(element).slick('slickPause');
+                    setTimeout(function(){
+                        $(element).slick('slickGoTo',0);
+                        $(element).slick('slickPlay');
+                    }, $(element).slick('slickGetOption', 'autoplaySpeed'));
+                }
+            });
+        },
+
+        categoryBannerSlider: function (element) {
+            if ($(element).length == 0) {
+                return;
+            }
+            $(element).slick({
+                autoplay: true,
+                autoplaySpeed: 6000,
+                arrows: false,
+                dots: false,
+                infinite: false,
+                speed: 300,
+                slidesToShow: 6,
+                slidesToScroll: 6,
+                prevArrow: `
+                    <button type="button" class="slick-prev" aria-label="Previous">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M12.4955 14.9946L7.49731 9.9964L12.4955 4.9982" stroke="#0A0A0A" stroke-width="1.24955" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+                `,
+                nextArrow: `
+                    <button type="button" class="slick-next" aria-label="Next">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M7.49731 14.9946L12.4955 9.9964L7.49731 4.9982" stroke="#0A0A0A" stroke-width="1.24955" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+                `,
+                responsive: [
+                    {
+                        breakpoint: 575,
+                        settings: {
+                            slidesToShow: 3.5,
+                            slidesToScroll: 4
+                        }
+                    }
+                ]
+            });
+            var dots = $(element).find('.slick-dots');
+            if (dots.find('li').length <= 1) {
+                dots.hide();
+            }
+            $(element).on('afterChange', function(event, slick, currentSlide){
+                if((slick.$slides.length - slick.options.slidesToShow) <= currentSlide){
+                    $(element).slick('slickPause');
+                    setTimeout(function(){
+                        $(element).slick('slickGoTo',0);
+                        $(element).slick('slickPlay');
+                    }, $(element).slick('slickGetOption', 'autoplaySpeed'));
+                }
+            });
+        },
+
+        entrySlider: function (element) {
+            if ($(element).length == 0) {
+                return;
+            }
+            $(element).not('.slick-initialized').slick({
+                slidesToShow: 1,
+                slidesToScroll: 1,
+                infinite: false,
+                autoplay : false,
+                autoplaySpeed : 6000,
+                arrows : false,
+                dots: true,
+                swipe: true,
+                speed : 300,
+                fade : true,
+                prevArrow: `
+                    <button type="button" class="slick-prev" aria-label="Previous">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M12.4955 14.9946L7.49731 9.9964L12.4955 4.9982" stroke="#0A0A0A" stroke-width="1.24955" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+                `,
+                nextArrow: `
+                    <button type="button" class="slick-next" aria-label="Next">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M7.49731 14.9946L12.4955 9.9964L7.49731 4.9982" stroke="#0A0A0A" stroke-width="1.24955" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+                `,
+                responsive: [
+                    {
+                        breakpoint: 1099,
+                        settings: {
+                            arrows: true
+                        }
+                    }
+                ]
+            });
+            var dots = $(element).find('.slick-dots');
+            if (dots.find('li').length <= 1) {
+                dots.hide();
+            }
+            $(element).on('afterChange', function(event, slick, currentSlide){
+                if((slick.$slides.length - slick.options.slidesToShow) <= currentSlide){
+                    $(element).slick('slickPause');
+                    setTimeout(function(){
+                        $(element).slick('slickGoTo',0);
+                        $(element).slick('slickPlay');
+                    }, $(element).slick('slickGetOption', 'autoplaySpeed'));
+                }
+            });
+        },
+        
+        headerTextSlider: function (element) {
+            if ($(element).length == 0) {
+                return;
+            }
+            $(element).slick({
+                vertical: true,
+				verticalSwiping: true,
+                autoplay: true,
+                autoplaySpeed: 4000,
+                arrows: false,
+                dots: false,
+                infinite: true,
+                speed: 300,
+                slidesToShow: 1,
+                slidesToScroll: 1,
+                prevArrow: `
+                    <button type="button" class="slick-prev" aria-label="Previous">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M15.0001 19.92L8.48009 13.4C7.71009 12.63 7.71009 11.37 8.48009 10.6L15.0001 4.07996" stroke="#4D4D4D" stroke-width="1.5" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+                `,
+                nextArrow: `
+                    <button type="button" class="slick-next" aria-label="Next">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M8.90991 19.92L15.4299 13.4C16.1999 12.63 16.1999 11.37 15.4299 10.6L8.90991 4.07996" stroke="white" stroke-width="1.5" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+                `,
+                responsive: [
+                    {
+                        breakpoint: 768,
+                        settings: {
+                            vertical: false,
+                            verticalSwiping: false,
+                            fade: true
+                        }
+                    }
+                ]
+            });
+            $(element).on('afterChange', function(event, slick, currentSlide){
+                if((slick.$slides.length - slick.options.slidesToShow) <= currentSlide){
+                    $(element).slick('slickPause');
+                    setTimeout(function(){
+                        $(element).slick('slickGoTo',0);
+                        $(element).slick('slickPlay');
+                    }, $(element).slick('slickGetOption', 'autoplaySpeed'));
+                }
+            });
+        },
+        
+        initSlider: function (element) {
+            if ($(element).length == 0) {
+                return;
+            }
+            $(element).slick({
+                autoplay: true,
+                autoplaySpeed: 6000,
+                arrows: false,
+                dots: false,
+                infinite: false,
+                speed: 300,
+                slidesToShow: 5,
+                slidesToScroll: 5,
+                prevArrow: `
+                    <button type="button" class="slick-prev" aria-label="Previous">
+                        <svg width="6.333" height="11.503" viewBox="0 0 6.333 11.503">
+                            <path id="icon-arrow-left" d="M60.278,5.341,55.105.17a.581.581,0,0,0-.822.821l4.762,4.761-4.762,4.761a.581.581,0,0,0,.822.821l5.173-5.171A.586.586,0,0,0,60.278,5.341Z" transform="translate(60.446 11.503) rotate(180)" fill="#323232"/>
+                        </svg>
+                    </button>
+                `,
+                nextArrow: `
+                    <button type="button" class="slick-next" aria-label="Next">
+                        <svg width="6.333" height="11.503" viewBox="0 0 6.333 11.503">
+                            <path id="icon-arrow-right" d="M60.278,5.341,55.105.17a.581.581,0,0,0-.822.821l4.762,4.761-4.762,4.761a.581.581,0,0,0,.822.821l5.173-5.171A.586.586,0,0,0,60.278,5.341Z" transform="translate(-54.113 0)" fill="#323232"/>
+                        </svg>
+                    </button>
+                `,
+                responsive: [
+                    {
+                        breakpoint: 1681,
+                        settings: {
+                            slidesToShow: 4,
+                            slidesToScroll: 4
+                        }
+                    },
+                    {
+                        breakpoint: 1199,
+                        settings: {
+                            slidesToShow: 3,
+                            slidesToScroll: 3,
+                            arrows: false,
+                            dots: true
+                        }
+                    },
+                    {
+                        breakpoint: 767,
+                        settings: {
+                            slidesToShow: 2,
+                            slidesToScroll: 2,
+                            arrows: false,
+                            dots: true
+                        }
+                    },
+                    {
+                        breakpoint: 575,
+                        settings: {
+                            slidesToShow: 2,
+                            slidesToScroll: 2,
+                            arrows: false,
+                            dots: true
+                        }
+                    }
+                ]
+            });
+            var dots = $(element).find('.slick-dots');
+            if (dots.find('li').length <= 1) {
+                dots.hide();
+            }
+            $(element).on('afterChange', function(event, slick, currentSlide){
+                if((slick.$slides.length - slick.options.slidesToShow) <= currentSlide){
+                    $(element).slick('slickPause');
+                    setTimeout(function(){
+                        $(element).slick('slickGoTo',0);
+                        $(element).slick('slickPlay');
+                    }, $(element).slick('slickGetOption', 'autoplaySpeed'));
+                }
+            });
+        },
+
+        offeredinitSlider: function (element) {
+            if ($(element).length == 0) {
+                return;
+            }
+            $(element).slick({
+				vertical: true,
+				verticalSwiping: true,
+                autoplay: true,
+                autoplaySpeed: 6000,
+                arrows: false,
+                dots: false,
+                infinite: false,
+                speed: 300,
+                slidesToShow: 4,
+                slidesToScroll: 1,
+                prevArrow: `
+                    <button type="button" class="slick-prev" aria-label="Previous">
+                        <svg width="6.333" height="11.503" viewBox="0 0 6.333 11.503">
+                            <path id="icon-arrow-left" d="M60.278,5.341,55.105.17a.581.581,0,0,0-.822.821l4.762,4.761-4.762,4.761a.581.581,0,0,0,.822.821l5.173-5.171A.586.586,0,0,0,60.278,5.341Z" transform="translate(60.446 11.503) rotate(180)" fill="#323232"/>
+                        </svg>
+                    </button>
+                `,
+                nextArrow: `
+                    <button type="button" class="slick-next" aria-label="Next">
+                        <svg width="6.333" height="11.503" viewBox="0 0 6.333 11.503">
+                            <path id="icon-arrow-right" d="M60.278,5.341,55.105.17a.581.581,0,0,0-.822.821l4.762,4.761-4.762,4.761a.581.581,0,0,0,.822.821l5.173-5.171A.586.586,0,0,0,60.278,5.341Z" transform="translate(-54.113 0)" fill="#323232"/>
+                        </svg>
+                    </button>
+                `,
+            });
+            var dots = $(element).find('.slick-dots');
+            if (dots.find('li').length <= 1) {
+                dots.hide();
+            }
+            $(element).on('afterChange', function(event, slick, currentSlide){
+                if((slick.$slides.length - slick.options.slidesToShow) <= currentSlide){
+                    $(element).slick('slickPause');
+                    setTimeout(function(){
+                        $(element).slick('slickGoTo',0);
+                        $(element).slick('slickPlay');
+                    }, $(element).slick('slickGetOption', 'autoplaySpeed'));
+                }
+            });
+        },
+		
+		bannerTitle: function() {
+			$('[data-selector="banner-title"] .banner').each(function() {
+				if($(this).find('.banner-title-img').length > 0) {
+					return;
+				}
+				var elementImg = $(this).find('img');
+				elementImg.wrap('<div class="banner-title-img"></div>');
+				elementImg.parent().after('<div class="banner-title-text">'+ elementImg.attr('alt') +'</div>');
+			});
+		},
+
+		scrollTop: function () {
+			$("html, body").animate({scrollTop: 0}, 400);
+		},
+
+		scrollToggle: function (element) {
+			if (element.scrollTop() > 200) {
+				$("#scroll-top").stop().fadeIn();
+			} else {
+				$("#scroll-top").stop().fadeOut();
+			}
+        },
+
+        showcaseSorting: {
+            init: function() {
+                if (!document.querySelector('.showcase-container')) {
+                    return;
+                }
+                this.mediaQueryList = window.matchMedia('(max-width: 991px)');
+                this.handleMediaChange(this.mediaQueryList);
+                this.mediaQueryList.addListener(this.handleMediaChange.bind(this));
+                window.addEventListener('resize', this.handleResize.bind(this));
+            },
+        
+            handleMediaChange: function(event) {
+                if (event.matches) {
+                    this.mobileShowcaseSorting.init();
+                } else {
+                    this.applyShowcaseSorting();
+                }
+            },
+        
+            handleResize: function() {
+                const isMobile = this.mediaQueryList.matches;
+                if (isMobile) {
+                    this.mobileShowcaseSorting.init();
+                } else {
+                    this.applyShowcaseSorting();
+                }
+            },
+
+            applyShowcaseSorting: function(){
+                const self = this;
+                const showcaseContainer = document.querySelector('.showcase-container');
+                const sortingButtons = document.querySelectorAll('.filter-order-button span');
+                self.applyLocalStorage(showcaseContainer, sortingButtons);
+                sortingButtons.forEach(button => {
+                    button.addEventListener("click", function() {
+                        self.setActiveClass(button, sortingButtons);
+                        const sortingType = button.getAttribute('data-selector');
+                        showcaseContainer.className = 'showcase-container';
+                        showcaseContainer.classList.add(`${sortingType}`);
+                        self.setLocalStorage(sortingType);
+                    });
+                });
+            },
+
+            setActiveClass: function(clickedButton, sortingButtons){
+                sortingButtons.forEach(button => {
+                    button.classList.remove('active');
+                });
+                clickedButton.classList.add('active');
+            },
+
+            setLocalStorage: function(sortingType){
+                localStorage.setItem('showcaseSortingType', sortingType);
+            },
+
+            applyLocalStorage: function(showcaseContainer, sortingButtons){
+                const savedSortingType = localStorage.getItem('showcaseSortingType');
+                if (savedSortingType) {
+                    showcaseContainer.className = 'showcase-container';
+                    showcaseContainer.classList.add(savedSortingType);
+                    sortingButtons.forEach(button => {
+                        if (button.getAttribute('data-selector') === savedSortingType) {
+                            button.classList.add('active');
+                        } else {
+                            button.classList.remove('active');
+                        }
+                    });
+                }
+            },
+
+            mobileShowcaseSorting: {
+                init: function(){
+                    this.applyShowcaseSortingOnMobile();
+                },
+
+                applyShowcaseSortingOnMobile: function(){
+                    const self = this;
+                    const showcaseContainer = document.querySelector('.showcase-container');
+                    const sortingButtons = document.querySelectorAll('.mobile-filter-order-button span');
+                    self.applyLocalStorageOnMobile(showcaseContainer, sortingButtons);
+                    sortingButtons.forEach(button => {
+                        button.addEventListener("click", function() {
+                            self.setActiveClassOnMobile(button, sortingButtons);
+                            const sortingType = button.getAttribute('data-selector');
+                            showcaseContainer.className = 'showcase-container';
+                            showcaseContainer.classList.add(`${sortingType}`);
+                            self.setLocalStorageOnMobile(sortingType);
+                        });
+                    });
+                },
+    
+                setActiveClassOnMobile: function(clickedButton, sortingButtons){
+                    sortingButtons.forEach(button => {
+                        button.classList.remove('active');
+                    });
+                    clickedButton.classList.add('active');
+                },
+    
+                setLocalStorageOnMobile: function(sortingType){
+                    localStorage.setItem('mobileShowcaseSortingType', sortingType);
+                },
+    
+                applyLocalStorageOnMobile: function(showcaseContainer, sortingButtons){
+                    const savedSortingType = localStorage.getItem('mobileShowcaseSortingType');
+                    if (savedSortingType) {
+                        showcaseContainer.className = 'showcase-container';
+                        showcaseContainer.classList.add(savedSortingType);
+                        sortingButtons.forEach(button => {
+                            if (button.getAttribute('data-selector') === savedSortingType) {
+                                button.classList.add('active');
+                            } else {
+                                button.classList.remove('active');
+                            }
+                        });
+                    }
+                }
+            }
+        },
+		
+		login: {
+			init: function () {
+				this.eventListener();
+				this.validateLoginForm();
+			},
+
+			validateLoginForm: function () {
+				var form = '[data-selector="login-panel"]';
+				$(form).validate({
+					errorElement: "div",
+					validClass: 'validate',
+					errorClass: 'validate-error',
+					rules: {
+						email: {
+							required: true,
+							email: true,
+							maxlength: 255
+						},
+						pass: {
+							required: true,
+							minlength: 2,
+							maxlength: 255
+						},
+					},
+					messages: {
+						email: {
+							required: "{{ theme.settings.login_form_please }} " + IdeaApp.helpers.getFormValidateMessage(form + ' input[name="email"]', 'placeholder') + " {{ theme.settings.login_form_enter }}.",
+							email: "" + IdeaApp.helpers.getFormValidateMessage(form + ' input[name="email"]', 'placeholder') + " {{ theme.settings.login_form_format }}.",
+							maxlength: "" + IdeaApp.helpers.getFormValidateMessage(form + ' input[name="email"]', 'placeholder') + " {{ theme.settings.login_form_maxlenght_255 }}."
+						},
+						pass: {
+							required: "{{ theme.settings.login_form_please }} " + IdeaApp.helpers.getFormValidateMessage(form + ' input[name="pass"]', 'placeholder') + " {{ theme.settings.login_form_enter }}.",
+							minlength: "" + IdeaApp.helpers.getFormValidateMessage(form + ' input[name="pass"]', 'placeholder') + " {{ theme.settings.login_form_minlenght_2 }}.",
+							maxlength: "" + IdeaApp.helpers.getFormValidateMessage(form + ' input[name="pass"]', 'placeholder') + " {{ theme.settings.login_form_maxlenght_255 }}."
+						}
+					},
+					errorPlacement: function (error, element) {
+						element.parents('.user-menu-input').append(error);
+					}
+				});
+
+				$.validator.addMethod('email', function (email) {
+					return IdeaApp.helpers.checkEmail(email);
+				});
+			},
+
+			eventListener: function () {
+				$(document).on('click', '[data-selector="login-panel-button"]', function () {
+					var memberLoginForm = $('[data-selector="login-panel"]');
+					if (memberLoginForm.valid()) {
+						$(this).addClass('btn-loading');
+					}
+				});
+			}
+		},
+
+        addonProducts: {
+            pendingAddonId: null,
+            isChaining: false,
+            isAddingAddon: false,
+            isProcessing: false,
+
+            init: function () {
+                if (IdeaApp.helpers.getRouteGroup() !== 'product') {
+                    return;
+                }
+                if (!window.fvAddonProducts || !window.fvAddonProducts.active) {
+                    return;
+                }
+                if (!$('[data-selector="product-addon-card"]').length) {
+                    $('[data-selector="product-addon-products"]').remove();
+                    return;
+                }
+                this.bindEvents();
+            },
+
+            getConfig: function () {
+                return window.fvAddonProducts || { active: false, basePrice: 0, currency: mainCurrency };
+            },
+
+            getSelectedAddon: function () {
+                var $selected = $('[data-selector="product-addon-card"].is-selected').first();
+                if (!$selected.length) {
+                    return null;
+                }
+                return {
+                    id: $selected.attr('data-product-id'),
+                    price: parseFloat($selected.attr('data-price')) || 0,
+                    title: $.trim($selected.find('[data-selector="product-addon-card-title"]').text())
+                };
+            },
+
+            updateDisplayedPrice: function () {
+                var config = this.getConfig();
+                var basePrice = parseFloat($('[data-selector="product-price"]').attr('data-base-price')) || parseFloat(config.basePrice) || 0;
+                var currency = $('[data-selector="product-price"]').attr('data-currency') || config.currency || mainCurrency;
+                var addon = this.getSelectedAddon();
+                var total = basePrice + (addon ? addon.price : 0);
+                var formatted = IdeaApp.helpers.formatMoney(total) + ' ' + currency;
+                $('[data-selector="product-price-new"], [data-selector="product-mobile-price-new"]').text(formatted);
+            },
+
+            bindEvents: function () {
+                var self = this;
+                $(document).on('click', '[data-selector="product-addon-card"]', function (event) {
+                    event.preventDefault();
+                    var $card = $(this);
+                    var $group = $card.closest('[data-selector="product-addon-group"]');
+                    if ($card.hasClass('is-selected')) {
+                        $group.find('[data-selector="product-addon-card"]').removeClass('is-selected').attr('aria-pressed', 'false');
+                        $group.find('[data-selector="product-addon-group-selected"]').text('');
+                    } else {
+                        $group.find('[data-selector="product-addon-card"]').removeClass('is-selected').attr('aria-pressed', 'false');
+                        $card.addClass('is-selected').attr('aria-pressed', 'true');
+                        $group.find('[data-selector="product-addon-group-selected"]').text($card.find('[data-selector="product-addon-card-title"]').text());
+                    }
+                    self.updateDisplayedPrice();
+                });
+                $(document).on('click', '[data-selector="product-addon-group-toggle"]', function () {
+                    $(this).closest('[data-selector="product-addon-group"]').toggleClass('is-open');
+                });
+            },
+
+            shouldChainAddon: function () {
+                if (this.isAddingAddon || this.isProcessing) {
+                    return false;
+                }
+                var addon = this.getSelectedAddon();
+                return !!(addon && addon.id);
+            },
+
+            lockDetailAddToCart: function (lock) {
+                var $buttons = $('[data-selector="add-to-cart"][data-context="detail"]');
+                if (lock) {
+                    $buttons.attr('data-disabled', 'true');
+                } else {
+                    $buttons.removeAttr('data-disabled');
+                }
+            },
+
+            beginCheckout: function (addonId) {
+                this.pendingAddonId = addonId;
+                this.isChaining = true;
+                this.isProcessing = true;
+                this.lockDetailAddToCart(true);
+            },
+
+            clearCheckout: function () {
+                this.pendingAddonId = null;
+                this.isChaining = false;
+                this.isAddingAddon = false;
+                this.isProcessing = false;
+                this.lockDetailAddToCart(false);
+            },
+
+            redirectToCart: function () {
+                window.location.href = IdeaApp.routing.generate('/sepet');
+            },
+
+            addPendingAddon: function ($mainElement, mainResponse) {
+                var self = this;
+                var addonId = self.pendingAddonId;
+                if (!addonId) {
+                    self.clearCheckout();
+                    $mainElement.removeClass('btn-loading');
+                    self.redirectToCart();
+                    return;
+                }
+
+                self.isAddingAddon = true;
+                var $addonButton = $('<a href="javascript:void(0);"></a>')
+                    .attr('data-selector', 'add-to-cart')
+                    .attr('data-context', 'showcase')
+                    .attr('data-product-id', addonId)
+                    .attr('data-quantity', '1');
+
+                var savedPostPersist = IdeaCart.listeners.postPersist;
+                IdeaCart.listeners.postPersist = function (addonElement, addonResponse) {
+                    IdeaCart.listeners.postPersist = savedPostPersist;
+                    self.clearCheckout();
+                    addonElement.removeClass('btn-loading');
+                    $mainElement.removeClass('btn-loading');
+
+                    if (mainResponse && mainResponse.success && IdeaTheme.cart && typeof IdeaTheme.cart.showYourCartLabel === 'function') {
+                        IdeaTheme.cart.showYourCartLabel($mainElement, mainResponse);
+                    }
+
+                    self.updateCartContainerSafe();
+
+                    if (!addonResponse.success && typeof IdeaApp.plugins !== 'undefined' && IdeaApp.plugins.notification) {
+                        IdeaApp.plugins.notification('Ek ürün sepete eklenemedi.', 'warning');
+                    }
+
+                    self.redirectToCart();
+                };
+
+                IdeaCart.addItem($addonButton, {
+                    anticsrf: typeof anticsrf !== 'undefined' ? anticsrf : '',
+                    productId: addonId,
+                    quantity: 1
+                });
+            },
+
+            updateCartContainerSafe: function () {
+                if (IdeaTheme.cart && typeof IdeaTheme.cart.updateCartContainer === 'function') {
+                    IdeaTheme.cart.updateCartContainer();
+                }
+            }
+        },
+
+		cart: {
+            errorLimitMessage: '{{ theme.settings.cart_limit_error_message }}',
+        
+            init: function () {
+                this.updateCartContainer();
+                this.overrideListeners();
+                this.eventListener();
+            },
+        
+            updateCartContainer: function () {
+                this.cartContent();
+                $('[data-selector="cart-item-count"]').html(IdeaCart.itemCount);
+                $('[data-selector="cart-total-price"]').html(IdeaApp.helpers.formatMoney(IdeaCart.totalPrice) + ' ' + mainCurrency);
+            },
+            
+            cartItemDelete: function(element) {
+                IdeaCart.deleteItem(element, element.attr('data-id'));
+            },
+        
+            cartContent: function () {
+                const items = IdeaCart.items;
+                const output = items.length > 0
+                ? `
+                    <div class="cart-content-inside">
+                        <div class="cart-content-top">
+                            <div class="cart-content-title">
+                                <span>{{ theme.settings.cart_popup_title }}</span>
+                                <div class="cart-all-delete" data-selector="cart-all-delete">{{ theme.settings.cart_popup_all_delete }}</div>
+                            </div>
+                            <div class="cart-content-sub-title">
+                                {{ theme.settings.cart_popup_subtitle_1 }} <span>${IdeaCart.itemCount} {{ theme.settings.cart_popup_subtitle_2 }}</span> {{ theme.settings.cart_popup_subtitle_3 }}.
+                            </div>
+                        </div>
+                        <div class="cart-content-middle">
+                            <div class="cart-list">
+                                ${items.map(item => {
+                                    const imageUrl = item.product.imageUrl;
+                                    const imageDivClass = imageUrl ? "cart-list-item-image" : "cart-list-item-image no-picture";
+                                    const imageSrc = imageUrl ? imageUrl : "{{ themeAsset(theme.settings.nopic_image) }}";
+                                    return `
+                                        <div class="cart-list-item" data-cart-item-id="${item.id}">
+                                            <div class="${imageDivClass}">
+                                                <a href="${item.product.url}">
+                                                    <img src="${imageSrc}" />
+                                                </a>
+                                            </div>
+                                            <div class="cart-list-item-content">
+                                                ${item.product.brandName ? `
+                                                    <div class="cart-list-item-brand">
+                                                        <a href="${item.product.brandUrl}">${item.product.brandName}</a>
+                                                    </div>
+                                                ` : ''}
+                                                <div class="cart-list-item-title">
+                                                    <a href="${item.product.url}">${item.product.fullName}</a>
+                                                </div>
+                                                <div class="cart-list-item-price">
+                                                    <span>${item.quantity}</span>
+                                                    <span>${item.product.stockType}</span>
+                                                    <span>-</span>
+                                                    <strong>${IdeaApp.helpers.formatMoney(item.price)}</strong>
+                                                    <strong>${mainCurrency}</strong>
+                                                </div>
+                                                <div class="cart-qty-and-delete">
+                                                    <div class="cart-qty${item.product.stockAmount == 1 ? ' cart-qty-disabled' : ''}" data-selector="cart-qty-wrapper">
+                                                        <a href="javascript:void(0)" class="cart-qty-minus" data-selector="cart-decrease-qty" aria-label="Decrease Quantity">
+                                                            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                                <rect x="4.5" y="9.25" width="11" height="1.5" rx="0.75" fill="#470F00"/>
+                                                            </svg>  
+                                                        </a>
+                                                        <input type="text" data-selector="cart-qty" data-product-id="${item.product.id}" data-id="${item.id}" data-quantity="${item.quantity}" data-stocktype="${item.product.stockType}" data-stockamount="${item.product.stockAmount}" value="${item.quantity}" aria-label="Quantity" autocomplete="off" disabled>
+                                                        <a href="javascript:void(0)" class="cart-qty-plus" data-selector="cart-increase-qty" aria-label="Increase Quantity">
+                                                            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                                <path fill-rule="evenodd" clip-rule="evenodd" d="M9.25 14.75C9.25 15.1642 9.58579 15.5 10 15.5C10.4142 15.5 10.75 15.1642 10.75 14.75V11H14.75C15.1642 11 15.5 10.6642 15.5 10.25C15.5 9.83579 15.1642 9.5 14.75 9.5H10.75V5.25C10.75 4.83579 10.4142 4.5 10 4.5C9.58579 4.5 9.25 4.83579 9.25 5.25V9.5H5.25C4.83579 9.5 4.5 9.83579 4.5 10.25C4.5 10.6642 4.83579 11 5.25 11H9.25V14.75Z" fill="#470F00"/>
+                                                            </svg>
+                                                        </a>
+                                                    </div>
+                                                    {% if theme.settings.cart_delete_check %}
+                                                        <a href="javascript:void(0);" class="cart-list-item-delete" data-product-id="${item.product.id}" data-id="${item.id}" data-toggle="modal" data-target="#modal-cart-delete-${item.product.id}" data-backdrop="false">
+                                                            <svg width="28" height="28" viewBox="0 0 28 28" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M12.3931 8.37755C12.5068 8.26387 12.6609 8.2 12.8217 8.2H15.2341C15.3949 8.2 15.5491 8.26387 15.6628 8.37755C15.7765 8.49124 15.8403 8.64543 15.8403 8.80621V9.41241H12.2155V8.80621C12.2155 8.64543 12.2794 8.49124 12.3931 8.37755ZM11.0155 9.41241V8.80621C11.0155 8.32717 11.2058 7.86775 11.5445 7.52903C11.8833 7.1903 12.3427 7 12.8217 7H15.2341C15.7132 7 16.1726 7.1903 16.5113 7.52903C16.85 7.86775 17.0403 8.32717 17.0403 8.80621V9.41241H18.2496H19.4559C19.7872 9.41241 20.0559 9.68104 20.0559 10.0124C20.0559 10.3438 19.7872 10.6124 19.4559 10.6124H18.8496V18.4559C18.8496 18.9349 18.6594 19.3943 18.3206 19.733C17.9819 20.0718 17.5225 20.2621 17.0434 20.2621H11.0124C10.5334 20.2621 10.074 20.0718 9.73523 19.733C9.3965 19.3943 9.20621 18.9349 9.20621 18.4559V10.6124H8.6C8.26863 10.6124 8 10.3438 8 10.0124C8 9.68104 8.26863 9.41241 8.6 9.41241H9.80621H11.0155ZM10.4062 10.6124V18.4559C10.4062 18.6166 10.4701 18.7708 10.5838 18.8845C10.6974 18.9982 10.8516 19.0621 11.0124 19.0621H17.0434C17.2042 19.0621 17.3584 18.9982 17.4721 18.8845C17.5858 18.7708 17.6496 18.6166 17.6496 18.4559V10.6124H10.4062ZM12.8217 12.4279C13.1531 12.4279 13.4217 12.6966 13.4217 13.0279V16.6465C13.4217 16.9779 13.1531 17.2465 12.8217 17.2465C12.4904 17.2465 12.2217 16.9779 12.2217 16.6465V13.0279C12.2217 12.6966 12.4904 12.4279 12.8217 12.4279ZM15.8341 13.0279C15.8341 12.6966 15.5655 12.4279 15.2341 12.4279C14.9028 12.4279 14.6341 12.6966 14.6341 13.0279V16.6465C14.6341 16.9779 14.9028 17.2465 15.2341 17.2465C15.5655 17.2465 15.8341 16.9779 15.8341 16.6465V13.0279Z" fill="#110F21"/></svg>
+                                                        </a>
+                                                        <div class="modal-cart-delete modal fade" id="modal-cart-delete-${item.product.id}" tabindex="-1" role="dialog" aria-labelledby="modal-cart-delete-label" aria-hidden="true">
+                                                            <div class="modal-dialog" role="document">
+                                                                <div class="modal-content">
+                                                                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                                                                    <div class="modal-body">
+                                                                        <svg width="52" height="52" viewBox="0 0 52 52" fill="none"><path d="M4.36232 41.1576C4.36394 40.578 4.51664 40.0089 4.80529 39.5065L23.1497 8.88192C23.1502 8.88113 23.1506 8.88034 23.1511 8.87956C23.4481 8.39079 23.8659 7.98666 24.3644 7.70606C24.8636 7.425 25.4268 7.27734 25.9997 7.27734C26.5726 7.27734 27.1358 7.425 27.635 7.70606C28.1334 7.98666 28.5512 8.39079 28.8483 8.87956C28.8487 8.88034 28.8492 8.88113 28.8497 8.88192L47.194 39.5064C47.4827 40.0089 47.6354 40.578 47.637 41.1576C47.6387 41.7396 47.4879 42.3119 47.1996 42.8176C46.9114 43.3232 46.4958 43.7446 45.9942 44.0398C45.494 44.3341 44.9257 44.4927 44.3455 44.5H7.65382C7.07362 44.4927 6.50533 44.3341 6.00518 44.0398C5.50355 43.7446 5.08794 43.3232 4.79971 42.8176C4.51149 42.3119 4.36069 41.7396 4.36232 41.1576Z" stroke="#F15E5E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /><path d="M26 19.5V28.1667" stroke="#F15E5E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /><path d="M26 36.8334H26.0217" stroke="#F15E5E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                                                                        <span>{{ theme.settings.cart_delete_title }}</span>
+                                                                    </div>
+                                                                    <div class="modal-footer"><button type="button" class="btn btn-secondary btn-block" data-dismiss="modal"><span>{{ theme.settings.cart_delete_negative }}</span></button><button type="button" class="btn btn-primary" data-dismiss="modal" data-product-id="${item.product.id}" data-id="${item.id}" data-selector="cart-item-delete"><span>{{ theme.settings.cart_delete_positive }}</span></button></div>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    {% else %}
+                                                        <a href="javascript:void(0);" class="cart-list-item-delete" data-product-id="${item.product.id}" data-id="${item.id}" data-selector="cart-item-delete">
+                                                            <svg width="28" height="28" viewBox="0 0 28 28" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M12.3931 8.37755C12.5068 8.26387 12.6609 8.2 12.8217 8.2H15.2341C15.3949 8.2 15.5491 8.26387 15.6628 8.37755C15.7765 8.49124 15.8403 8.64543 15.8403 8.80621V9.41241H12.2155V8.80621C12.2155 8.64543 12.2794 8.49124 12.3931 8.37755ZM11.0155 9.41241V8.80621C11.0155 8.32717 11.2058 7.86775 11.5445 7.52903C11.8833 7.1903 12.3427 7 12.8217 7H15.2341C15.7132 7 16.1726 7.1903 16.5113 7.52903C16.85 7.86775 17.0403 8.32717 17.0403 8.80621V9.41241H18.2496H19.4559C19.7872 9.41241 20.0559 9.68104 20.0559 10.0124C20.0559 10.3438 19.7872 10.6124 19.4559 10.6124H18.8496V18.4559C18.8496 18.9349 18.6594 19.3943 18.3206 19.733C17.9819 20.0718 17.5225 20.2621 17.0434 20.2621H11.0124C10.5334 20.2621 10.074 20.0718 9.73523 19.733C9.3965 19.3943 9.20621 18.9349 9.20621 18.4559V10.6124H8.6C8.26863 10.6124 8 10.3438 8 10.0124C8 9.68104 8.26863 9.41241 8.6 9.41241H9.80621H11.0155ZM10.4062 10.6124V18.4559C10.4062 18.6166 10.4701 18.7708 10.5838 18.8845C10.6974 18.9982 10.8516 19.0621 11.0124 19.0621H17.0434C17.2042 19.0621 17.3584 18.9982 17.4721 18.8845C17.5858 18.7708 17.6496 18.6166 17.6496 18.4559V10.6124H10.4062ZM12.8217 12.4279C13.1531 12.4279 13.4217 12.6966 13.4217 13.0279V16.6465C13.4217 16.9779 13.1531 17.2465 12.8217 17.2465C12.4904 17.2465 12.2217 16.9779 12.2217 16.6465V13.0279C12.2217 12.6966 12.4904 12.4279 12.8217 12.4279ZM15.8341 13.0279C15.8341 12.6966 15.5655 12.4279 15.2341 12.4279C14.9028 12.4279 14.6341 12.6966 14.6341 13.0279V16.6465C14.6341 16.9779 14.9028 17.2465 15.2341 17.2465C15.5655 17.2465 15.8341 16.9779 15.8341 16.6465V13.0279Z" fill="#110F21"/></svg>
+                                                        </a>
+                                                    {% endif %}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                        </div>
+                        <div class="cart-content-bottom">
+                            <div class="cart-content-total-price">
+                                <span>{{ theme.settings.cart_popup_total_title }}</span>
+                                <div>${IdeaApp.helpers.formatMoney(IdeaCart.totalPrice)} ${mainCurrency}</div>
+                            </div>
+                            <div class="cart-content-button">
+                                <a href="${IdeaApp.routing.generate('/sepet')}" class="btn btn-primary btn-block">
+                                    <span>{{ theme.settings.cart_popup_buy_button }}</span>
+                                </a>
+                            </div>
+                            <div class="cart-content-button mb-0">
+                                <a href="javascript:void(0);" class="btn btn-secondary btn-block" data-selector="openbox-close">
+                                    <span>{{ theme.settings.cart_popup_continue_button }}</span>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                `
+                : `
+                    <div class="cart-content-empty">
+                        <div class="cart-content-title">{{ theme.settings.cart_popup_title }}</div>
+                        <div class="cart-content-sub-title">{{ theme.settings.cart_popup_empty_title }}</div>
+                        <div class="cart-content-empty-icon">
+                            <svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path fill-rule="evenodd" clip-rule="evenodd" d="M18 4.50003C10.5442 4.50003 4.50002 10.5442 4.50002 18C4.50002 25.4559 10.5442 31.5 18 31.5C25.4559 31.5 31.5 25.4559 31.5 18C31.5 10.5442 25.4559 4.50003 18 4.50003ZM1.50002 18C1.50002 8.88734 8.88732 1.50003 18 1.50003C27.1127 1.50003 34.5 8.88734 34.5 18C34.5 27.1127 27.1127 34.5 18 34.5C8.88732 34.5 1.50002 27.1127 1.50002 18Z" fill="#2E2E2E"/>
+                                <path fill-rule="evenodd" clip-rule="evenodd" d="M34.0607 1.93934C34.6464 2.52513 34.6464 3.47487 34.0607 4.06067L4.06066 34.0607C3.47487 34.6464 2.52513 34.6464 1.93933 34.0607C1.35355 33.4749 1.35355 32.5251 1.93933 31.9394L31.9394 1.93934C32.5251 1.35355 33.4749 1.35355 34.0607 1.93934Z" fill="#2E2E2E"/>
+                            </svg>
+                        </div>
+                        <div class="cart-content-button mb-0">
+                            <a href="javascript:void(0);" class="btn btn-primary btn-block" data-selector="openbox-close">
+                                <span>{{ theme.settings.cart_popup_start_shopping_button }}</span>
+                            </a>
+                        </div>
+                    </div>
+                `;
+                const cartContent = document.querySelector('[data-selector="cart-content"]');
+                if (cartContent) {
+                    cartContent.innerHTML = output;
+                }
+            },
+        
+            cartUpdatItem: function(element, cartItemId, quantity) {
+                var self = this;
+                var postUpdate = IdeaCart.listeners.postUpdate;
+                IdeaCart.listeners.postUpdate = function(element, response) {
+                    postUpdate(element, response);
+                    IdeaCart.listeners.postUpdate = postUpdate;
+                    element.parents('.cart-qty').removeClass('cart-qty-disabled');
+                };
+                IdeaCart.updateItem(element, cartItemId, quantity);
+            },
+        
+            cartChangeQuantity: function(qtyElement) {
+                this.cartUpdatItem(qtyElement, qtyElement.attr('data-id'), qtyElement.val());
+            },
+        
+            cartIncrease: function(element) {
+                var self = this;
+                var qtyElement = element.parents('[data-selector="cart-qty-wrapper"]').find('[data-selector="cart-qty"]');
+                qtyElement.parents('.cart-qty').addClass('cart-qty-disabled');
+                var currentAmount = parseFloat(qtyElement.val());
+                var stockAmount = parseFloat(qtyElement.attr("data-stockamount"));
+                var isDecimalStockType = IdeaApp.helpers.isDecimalStockType(qtyElement.attr('data-stocktype'));
+                var quantity = currentAmount;
+                if (stockAmount > currentAmount) {
+                    if (isDecimalStockType) {
+                        quantity = currentAmount + 0.5
+                    } else {
+                        quantity = currentAmount + 1
+                    }
+                    if (isDecimalStockType) {
+                        quantity = quantity.toFixed(3)
+                    }
+                    qtyElement.val(quantity);
+                } else if (stockAmount == currentAmount) {
+                    IdeaApp.plugins.notification(self.errorLimitMessage, 'warning');
+                }
+                self.cartChangeQuantity(qtyElement);
+            },
+        
+            cartDecrease: function(element) {
+                var self = this;
+                var qtyElement = element.parents('[data-selector="cart-qty-wrapper"]').find('[data-selector="cart-qty"]');
+                qtyElement.parents('.cart-qty').addClass('cart-qty-disabled');
+                var currentAmount = parseFloat(qtyElement.val());
+                var isDecimalStockType = IdeaApp.helpers.isDecimalStockType(qtyElement.attr('data-stocktype'));
+                var decreaseAmount = isDecimalStockType ? 0.5 : 1;
+                var quantity = currentAmount - decreaseAmount;
+                if (quantity < decreaseAmount) {
+                    quantity = decreaseAmount;
+                }
+                qtyElement.val(quantity.toFixed(isDecimalStockType ? 3 : 0));
+                self.cartChangeQuantity(qtyElement);
+            },                    
+        
+            showCartButtons: function (productId) {
+                $('[data-selector="add-to-cart"][data-product-id="' + productId + '"]').each(function () {
+                    var context = $(this).attr('data-context');
+                    if (context == 'quick') {
+                        $(this).attr('href', 'javascript:void(0);').removeAttr('data-disabled');
+                    } else {
+                        IdeaApp.helpers.enableElement($(this));
+                        if (context == 'detail' || context == 'showcase') {
+                            var stockContent;
+                            if (context == 'detail') {
+                                stockContent = `
+                                <span>Satın Al</span>
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M11.2842 21.1431H4.11119C2.79269 21.1431 1.7845 19.9678 1.98494 18.6648L3.47425 8.98425C3.63569 7.93481 4.53869 7.16016 5.6005 7.16016H16.9679C18.0296 7.16016 18.9326 7.93481 19.094 8.98425L19.7119 13" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                    <path d="M13.4352 3.93244C13.4352 2.74434 12.4721 1.78125 11.284 1.78125C10.0959 1.78125 9.13281 2.74434 9.13281 3.93244" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                    <path d="M13 18H21" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                    <path d="M17 22V14" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                                `;
+                                $('.quick-order-button').parent().show();
+                            } else {
+                                stockContent = `
+                                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M6.91039 13.6666H19.8654C20.0552 13.6693 20.2396 13.5991 20.3852 13.4687C20.5308 13.3383 20.628 13.1564 20.6589 12.9559L21.9867 6.02266C22.0081 5.89796 22.0036 5.7698 21.9736 5.64717C21.9437 5.52455 21.8889 5.41045 21.8131 5.31295C21.7375 5.21543 21.6428 5.13686 21.5358 5.0828C21.4286 5.02872 21.3118 5.00047 21.1933 5H5L6.91039 13.6666ZM6.91039 13.6666L7.61538 17H18.0769" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                        <path d="M5 5L4.496 2.6C4.46834 2.4306 4.3947 2.27834 4.28755 2.169C4.1804 2.05967 4.04632 1.99996 3.908 2H2" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                        <path d="M16 22C15.4478 22 15 21.5522 15 21C15 20.4478 15.4478 20 16 20C16.5524 20 17 20.4478 17 21C17 21.5522 16.5524 22 16 22Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                        <path d="M10 22C9.44772 22 9 21.5522 9 21C9 20.4478 9.44772 20 10 20C10.5523 20 11 20.4478 11 21C11 21.5522 10.5523 22 10 22Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                `;
+                            }
+                            $(this).html(stockContent).addClass('add-to-cart-button btn-primary').removeClass('no-stock-button btn-secondary');
+                        }
+                    }
+                });
+            },
+
+            hideCartButtons: function (productId) {
+                $('[data-selector="add-to-cart"][data-product-id="' + productId + '"]').each(function () {
+                    var context = $(this).attr('data-context');
+                    if (context == 'quick') {
+                        $(this).attr('href', IdeaApp.routing.generate('/sepet')).attr('data-disabled', 'true');
+                    } else {
+                        IdeaApp.helpers.disableElement($(this));
+                        if (context == 'detail' || context == 'showcase') { 
+                            var noStockContent = context == 'showcase' ? '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6.91039 13.6666H19.8654C20.0552 13.6693 20.2396 13.5991 20.3852 13.4687C20.5308 13.3383 20.628 13.1564 20.6589 12.9559L21.9867 6.02266C22.0081 5.89796 22.0036 5.7698 21.9736 5.64717C21.9437 5.52455 21.8889 5.41045 21.8131 5.31295C21.7375 5.21543 21.6428 5.13686 21.5358 5.0828C21.4286 5.02872 21.3118 5.00047 21.1933 5H5L6.91039 13.6666ZM6.91039 13.6666L7.61538 17H18.0769" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 5L4.496 2.6C4.46834 2.4306 4.3947 2.27834 4.28755 2.169C4.1804 2.05967 4.04632 1.99996 3.908 2H2" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 22C15.4478 22 15 21.5522 15 21C15 20.4478 15.4478 20 16 20C16.5524 20 17 20.4478 17 21C17 21.5522 16.5524 22 16 22Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 22C9.44772 22 9 21.5522 9 21C9 20.4478 9.44772 20 10 20C10.5523 20 11 20.4478 11 21C11 21.5522 10.5523 22 10 22Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M13.6635 12.0002L21.655 4.0087C22.115 3.54871 22.115 2.80522 21.655 2.34523C21.195 1.88525 20.4515 1.88525 19.9915 2.34523L12 10.3368L4.00846 2.34523C3.54847 1.88525 2.80498 1.88525 2.34499 2.34523C1.885 2.80522 1.885 3.54871 2.34499 4.0087L10.3365 12.0002L2.34499 19.9917C1.885 20.4517 1.885 21.1952 2.34499 21.6552C2.5744 21.8846 2.87556 21.9999 3.17672 21.9999C3.47789 21.9999 3.77905 21.8846 4.00846 21.6552L12 13.6637L19.9915 21.6552C20.2209 21.8846 20.5221 21.9999 20.8232 21.9999C21.1244 21.9999 21.4256 21.8846 21.655 21.6552C22.115 21.1952 22.115 20.4517 21.655 19.9917L13.6635 12.0002Z" fill="white"/></svg><span>{{ theme.settings.nostock_button }}</span>';
+                            $(this).html(noStockContent).removeClass('add-to-cart-button btn-primary').addClass('no-stock-button btn-secondary');
+                            if (context == 'detail') {
+                                $('.quick-order-button').parent().hide();
+                            }
+                        }
+                    }
+                });
+            },
+        
+            showYourCartLabel: function(element, response){
+                var self = this;
+                const itemStockAmount = response.item.product.stockAmount;
+                const itemRealAmount = itemStockAmount - response.item.quantity;
+                if (itemRealAmount == 0) {
+                    element.toggleClass('add-to-cart-button no-stock-button');
+                }
+            },
+        
+            overrideListeners: function () {
+                var self = this;
+                IdeaCart.listeners.prePersist = function (element) {
+                    if (IdeaTheme.addonProducts.isAddingAddon) {
+                        element.addClass('btn-loading');
+                        return;
+                    }
+                    if (IdeaTheme.addonProducts.isProcessing) {
+                        return;
+                    }
+                    if (IdeaTheme.addonProducts.shouldChainAddon() && element.attr('data-context') === 'detail') {
+                        var addon = IdeaTheme.addonProducts.getSelectedAddon();
+                        IdeaTheme.addonProducts.beginCheckout(addon.id);
+                    }
+                    element.addClass('btn-loading');
+                };
+        
+                IdeaCart.listeners.postPersist = function (element, response) {
+                    if (!response.success) {
+                        IdeaTheme.addonProducts.clearCheckout();
+                        element.removeClass('btn-loading');
+                        return;
+                    }
+                    if (IdeaTheme.addonProducts.isChaining && IdeaTheme.addonProducts.pendingAddonId && element.attr('data-context') === 'detail') {
+                        IdeaTheme.addonProducts.addPendingAddon(element, response);
+                        return;
+                    }
+                    element.removeClass('btn-loading');
+                    IdeaTheme.addonProducts.clearCheckout();
+                    self.updateCartContainer();
+                    if (IdeaCart.validContextList.indexOf(element.attr('data-context')) !== -1) {
+                        self.showYourCartLabel(element, response);
+                        if (response.item.product.stockAmount <= IdeaCart.helpers.getItemTotalQuantity(response.item.product.id)) {
+                            self.hideCartButtons(response.item.product.id);
+                        }
+                        if (element.attr('data-context') === 'detail') {
+                            window.location.href = IdeaApp.routing.generate('/sepet');
+                            return;
+                        }
+                        {% if theme.settings.cart_fancybox %}
+                            $.fancybox.open({
+                                src: IdeaApp.routing.generate('/sepet-detayi'),
+                                type: 'ajax'
+                            });
+                        {% else %}
+                            $("body").append('<div class="shopping-information-cart"><div class="shopping-information-cart-inside"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52"><circle cx="26" cy="26" r="25" fill="none"/><path fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8"/></svg>{{ theme.settings.added_to_cart }}</div></div>');
+                            setTimeout(function(){
+                                $('.shopping-information-cart').fadeOut(200).remove();
+                            },2000);
+                        {% endif %}
+                    }
+                };
+                IdeaCart.listeners.postUpdate = function (element, response) {
+                    if (!response.success) {
+                        return;
+                    }
+                    if (response.item.product.stockAmount <= IdeaCart.helpers.getItemTotalQuantity(response.item.product.id)) {
+                        self.hideCartButtons(response.item.product.id);
+                    } else {
+                        self.showCartButtons(response.item.product.id);
+                    }
+                    self.updateCartContainer();
+                };
+        
+                IdeaCart.listeners.preRemove = function (element) {
+                    element.addClass('btn-loading');
+                };
+        
+                IdeaCart.listeners.postRemove = function (element, response) {
+                    element.removeClass('btn-loading');
+                    if (!response.success) {
+                        return;
+                    }
+                    self.showCartButtons(element.attr('data-product-id'));
+                    self.updateCartContainer();
+                };
+
+                IdeaCart.listeners.postFlush = function (element, response) {
+                    element.removeClass('btn-loading');
+                    if (!response.success) {
+                        return;
+                    }
+                    self.showCartButtons(element.attr('data-product-id'));
+                    self.updateCartContainer();
+                };
+            },
+        
+            eventListener: function(){
+                var self = this;
+                $(document).on('click', '[data-selector="cart-increase-qty"]', function() {
+                    self.cartIncrease($(this));
+                });
+                $(document).on('click', '[data-selector="cart-decrease-qty"]', function() {
+                    self.cartDecrease($(this));
+                });
+                $(document).on('click','[data-selector="cart-all-delete"]',function() {
+                    IdeaCart.flushCartItems($(this),true);
+                    IdeaCart.listeners.postFlush = function () {
+                        self.updateCartContainer();
+                        location.reload(true);
+                    };
+                });
+            }
+        },
+
+		initLazyLoad: function () {
+			if (typeof lazyload != 'function') {
+				return;
+			}
+			if ($('.tabbed-midblocks-container').length > 0) {
+				$( document ).ajaxComplete(function( event, xhr, settings ) {
+					if(settings.url == '/tabli-vitrin'){
+						lazyload();
+					}
+				});
+			} else {
+				lazyload();
+			}
+		},
+		
+		footerMenu: function(element) {
+			var parentElement = element.parent();
+			var containerElement = element.parents('.footer-menu-container');
+			if(parentElement.hasClass('active')) {
+				containerElement.find('.footer-menu').removeClass('active');
+				parentElement.removeClass('active');
+			} else {
+				containerElement.find('.footer-menu').removeClass('active');
+				parentElement.addClass('active');
+			}
+		},
+
+		eventListener: function () {
+			var self = this;
+			$(document).on('click', '#scroll-top', function () {
+				self.scrollTop();
+			});
+			$(window).scroll(function () {
+				self.scrollToggle($(this));
+			});
+			$(document).on('click tap', '[data-selector="cart-item-delete"]', function() {
+				self.cart.cartItemDelete($(this))
+			});
+			$(document).on('click tap', '[data-selector="openbox-close"]', function() {
+				openBox.reset();
+			});
+			$(document).on('click tap', '.search > a', function() {
+				setTimeout(function(){
+                    $('.search-content input').focus();
+                }, 100);
+			});
+			$(document).on('click tap', '[data-menu-type="accordion"] .footer-menu-title', function() {
+				self.footerMenu($(this));
+			});
+		}
+	}
+})(jQuery, window);
+
+$(function () {
+    IdeaTheme.init();
+    IdeaTheme.showcaseImageSlider($('.showcase-image'));
+    setInterval(function() {
+        var showcaseImage = $('.showcase-image:not(.slide-active)');
+        if (showcaseImage.length > 0) {
+            IdeaTheme.showcaseImageSlider(showcaseImage);
+        }
+    }, 1000);
+});
+
+document.addEventListener('DOMContentLoaded', function() {
+    const btnElements = document.querySelectorAll('.btn');
+    btnElements.forEach(function(element) {
+        const meaningfulNodes = Array.from(element.childNodes).filter(node => {
+            if (node.nodeType === 1) {
+                return true;
+            }
+            if (node.nodeType === 3 && node.textContent.trim() !== '') {
+                return true;
+            }
+            return false;
+        });
+        const isAlreadyCorrect =
+            meaningfulNodes.length === 1 &&
+            meaningfulNodes[0].nodeName === 'SPAN';
+        if (isAlreadyCorrect) {
+            return;
+        }
+        const wrapperSpan = document.createElement('span');
+        while (element.firstChild) {
+            wrapperSpan.appendChild(element.firstChild);
+        }
+        element.appendChild(wrapperSpan);
+    });
+});
