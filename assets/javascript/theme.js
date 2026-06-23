@@ -818,38 +818,104 @@
             fixedEmail: 'info@flowervadi.com',
             countryId: '1',
             cityId: '1',
+            step2Started: false,
 
             init: function () {
+                var self = this;
+
                 if (this.isCartPage()) {
                     this.bindCartCheckout();
+                    window.setTimeout(function () {
+                        self.saveFromCart();
+                    }, 300);
                 }
-                if (this.isGuestStep2()) {
-                    this.runStep2();
+
+                if (this.isStep2Page()) {
+                    this.scheduleStep2Attempts();
                 }
             },
 
             isCartPage: function () {
-                return $('body').hasClass('current-page-cart') || window.location.pathname.indexOf('/sepet') !== -1;
+                return $('body').hasClass('current-page-cart') ||
+                    window.location.pathname.indexOf('/sepet') !== -1;
             },
 
-            isGuestStep2: function () {
+            isStep2Page: function () {
                 return window.location.pathname.indexOf('/order/step2') !== -1 &&
-                    $('#step2Form').length &&
-                    $('#step2Form .address-wrapper .custom-info-alert').length;
+                    $('#step2Form').length > 0;
+            },
+
+            isGuestCheckout: function () {
+                return $('.address-wrapper .custom-info-alert').length > 0 ||
+                    $('#step2Form .custom-info-alert').length > 0;
+            },
+
+            scheduleStep2Attempts: function () {
+                var self = this;
+                var delays = [0, 250, 750, 1500];
+
+                delays.forEach(function (delay) {
+                    window.setTimeout(function () {
+                        self.tryRunStep2();
+                    }, delay);
+                });
             },
 
             bindCartCheckout: function () {
                 var self = this;
-                $(document).on('click', '#checkout-complete-shopping', function () {
+
+                $(document).on('mousedown touchstart', '#checkout-complete-shopping, a[href*="/order/step2"]', function () {
                     self.saveFromCart();
                 });
+
+                $(document).on('click', '#checkout-complete-shopping, a[href*="/order/step2"]', function () {
+                    self.saveFromCart();
+                });
+            },
+
+            persistData: function (data) {
+                if (!data || $.isEmptyObject(data)) {
+                    return false;
+                }
+                sessionStorage.setItem(this.storageKey, JSON.stringify(data));
+                return true;
+            },
+
+            saveFromProductPage: function () {
+                if (!$('.product-customization').length) {
+                    return false;
+                }
+
+                var data = {};
+                $('.product-customization-field').each(function () {
+                    var $fieldWrap = $(this);
+                    var name = $.trim($fieldWrap.attr('data-field-name') || '');
+                    var $inputs = $fieldWrap.find('[data-selector="customization-form-field"]');
+                    if (!name || !$inputs.length) {
+                        return;
+                    }
+
+                    var value = '';
+                    if ($inputs.first().is(':checkbox')) {
+                        value = $inputs.filter(':checked').map(function () {
+                            return $.trim($(this).val() || '');
+                        }).get().join(', ');
+                    } else {
+                        value = $.trim($inputs.first().val() || '');
+                    }
+
+                    if (value) {
+                        data[name] = value;
+                    }
+                });
+
+                return this.persistData(data);
             },
 
             saveFromCart: function () {
                 var $wrapper = $('.collapse-wrapper').first();
                 if (!$wrapper.length) {
-                    sessionStorage.removeItem(this.storageKey);
-                    return;
+                    return false;
                 }
 
                 var data = {};
@@ -866,21 +932,100 @@
                     }
                 });
 
-                if ($.isEmptyObject(data)) {
-                    sessionStorage.removeItem(this.storageKey);
-                    return;
+                return this.persistData(data);
+            },
+
+            extractFromIdeaCart: function () {
+                if (typeof IdeaCart === 'undefined' || !IdeaCart.items || !IdeaCart.items.length) {
+                    return null;
                 }
 
-                sessionStorage.setItem(this.storageKey, JSON.stringify(data));
+                var data = {};
+                var item;
+                var fields;
+                var i;
+                var j;
+                var field;
+
+                for (i = 0; i < IdeaCart.items.length; i++) {
+                    item = IdeaCart.items[i];
+                    fields = item.customizations ||
+                        item.customization ||
+                        item.productCustomizations ||
+                        (item.product && item.product.customizations) ||
+                        [];
+
+                    if (!fields || !fields.length) {
+                        continue;
+                    }
+
+                    for (j = 0; j < fields.length; j++) {
+                        field = fields[j];
+                        if (field.name && field.value) {
+                            data[field.name] = field.value;
+                        } else if (field.fieldName && field.fieldValue) {
+                            data[field.fieldName] = field.fieldValue;
+                        } else if (field.label && field.text) {
+                            data[field.label] = field.text;
+                        }
+                    }
+
+                    if (!$.isEmptyObject(data)) {
+                        break;
+                    }
+                }
+
+                return $.isEmptyObject(data) ? null : data;
             },
 
             getStoredData: function () {
+                var data = null;
+
                 try {
                     var raw = sessionStorage.getItem(this.storageKey);
-                    return raw ? JSON.parse(raw) : null;
+                    data = raw ? JSON.parse(raw) : null;
                 } catch (error) {
+                    data = null;
+                }
+
+                if (this.hasRequiredData(data)) {
+                    return data;
+                }
+
+                data = this.extractFromIdeaCart();
+                if (this.hasRequiredData(data)) {
+                    this.persistData(data);
+                    return data;
+                }
+
+                if (this.isCartPage()) {
+                    this.saveFromCart();
+                }
+
+                try {
+                    var savedRaw = sessionStorage.getItem(this.storageKey);
+                    return savedRaw ? JSON.parse(savedRaw) : null;
+                } catch (error2) {
                     return null;
                 }
+            },
+
+            getFieldValue: function (data, key) {
+                if (!data) {
+                    return '';
+                }
+                if (data[key]) {
+                    return data[key];
+                }
+
+                var normalizedKey = $.trim(key).toLowerCase();
+                var currentKey;
+                for (currentKey in data) {
+                    if ($.trim(currentKey).toLowerCase() === normalizedKey) {
+                        return data[currentKey];
+                    }
+                }
+                return '';
             },
 
             parseDistrict: function (region) {
@@ -890,7 +1035,7 @@
             splitName: function (fullName) {
                 var parts = $.trim(fullName || '').split(/\s+/).filter(Boolean);
                 if (!parts.length) {
-                    return { firstname: '', surname: '' };
+                    return { firstname: 'Musteri', surname: '.' };
                 }
                 if (parts.length === 1) {
                     return { firstname: parts[0], surname: '.' };
@@ -905,7 +1050,7 @@
                 if (!$field.length) {
                     return;
                 }
-                $field.val(value).trigger('change').trigger('blur');
+                $field.val(value).trigger('input').trigger('change').trigger('blur');
                 $field.closest('.custom-placeholder').addClass('active');
             },
 
@@ -930,15 +1075,15 @@
             },
 
             fillStep2Form: function (data) {
-                var name = this.splitName(data['Alıcı Adı Soyadı']);
-                var district = this.parseDistrict(data['Gönderim Bölgesi']);
+                var name = this.splitName(this.getFieldValue(data, 'Alıcı Adı Soyadı'));
+                var district = this.parseDistrict(this.getFieldValue(data, 'Gönderim Bölgesi'));
 
                 this.setFieldValue($('#email'), this.fixedEmail);
                 this.setFieldValue($('#shippingCountry'), this.countryId);
                 this.setFieldValue($('#shippingLocation'), this.cityId);
                 this.setFieldValue($('#shippingSubLocation'), district);
-                this.setFieldValue($('#mobilePhoneNumber'), data['Alıcı Telefon Numarası'] || '');
-                this.setFieldValue($('#address'), data['Alıcı Adresi'] || '');
+                this.setFieldValue($('#mobilePhoneNumber'), this.getFieldValue(data, 'Alıcı Telefon Numarası'));
+                this.setFieldValue($('#address'), this.getFieldValue(data, 'Alıcı Adresi'));
                 this.setFieldValue($('#firstname'), name.firstname);
                 this.setFieldValue($('#surname'), name.surname);
 
@@ -951,39 +1096,51 @@
             },
 
             hasRequiredData: function (data) {
-                return !!(data &&
-                    data['Gönderim Bölgesi'] &&
-                    data['Alıcı Adı Soyadı'] &&
-                    data['Alıcı Telefon Numarası'] &&
-                    data['Alıcı Adresi']);
+                return !!(
+                    data &&
+                    this.getFieldValue(data, 'Gönderim Bölgesi') &&
+                    this.getFieldValue(data, 'Alıcı Adı Soyadı') &&
+                    this.getFieldValue(data, 'Alıcı Telefon Numarası') &&
+                    this.getFieldValue(data, 'Alıcı Adresi')
+                );
             },
 
             submitStep2: function () {
                 var $button = $('#step2Form [data-selector="submit-button"]');
                 if ($button.length) {
-                    $button.trigger('click');
+                    $button[0].click();
                     return;
                 }
                 $('#step2Form').trigger('submit');
             },
 
-            runStep2: function () {
-                var self = this;
-                var data = this.getStoredData();
+            tryRunStep2: function () {
+                if (this.step2Started || !this.isStep2Page() || !this.isGuestCheckout()) {
+                    return;
+                }
 
+                var data = this.getStoredData();
                 if (!this.hasRequiredData(data)) {
                     return;
                 }
+
+                this.step2Started = true;
+                this.runStep2(data);
+            },
+
+            runStep2: function (data) {
+                var self = this;
 
                 this.showOverlay();
                 this.fillStep2Form(data);
 
                 window.setTimeout(function () {
                     self.submitStep2();
-                }, 400);
+                }, 500);
 
                 window.setTimeout(function () {
                     if (window.location.pathname.indexOf('/order/step2') !== -1) {
+                        self.step2Started = false;
                         self.hideOverlay();
                         if (typeof IdeaApp.plugins !== 'undefined' && IdeaApp.plugins.notification) {
                             IdeaApp.plugins.notification('Adres bilgileri otomatik doldurulamadı. Lütfen formu kontrol edin.', 'warning');
@@ -1432,6 +1589,9 @@
                     if (IdeaTheme.addonProducts.isProcessing) {
                         return;
                     }
+                    if (element.attr('data-context') === 'detail') {
+                        IdeaTheme.checkoutAutoFill.saveFromProductPage();
+                    }
                     if (IdeaTheme.addonProducts.shouldChainProducts() && element.attr('data-context') === 'detail') {
                         IdeaTheme.addonProducts.beginCheckout(IdeaTheme.addonProducts.buildCheckoutQueue());
                     }
@@ -1445,8 +1605,12 @@
                         return;
                     }
                     if (IdeaTheme.addonProducts.isChaining && IdeaTheme.addonProducts.pendingProductIds.length && element.attr('data-context') === 'detail') {
+                        IdeaTheme.checkoutAutoFill.saveFromProductPage();
                         IdeaTheme.addonProducts.addPendingChainedProducts(element, response);
                         return;
+                    }
+                    if (element.attr('data-context') === 'detail') {
+                        IdeaTheme.checkoutAutoFill.saveFromProductPage();
                     }
                     element.removeClass('btn-loading');
                     IdeaTheme.addonProducts.clearCheckout();

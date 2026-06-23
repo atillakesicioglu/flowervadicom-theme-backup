@@ -5114,9 +5114,10 @@ body[class*="current-page-cart"] {
 }
 
 body.fv-checkout-autofill-active {
-    #step2Form .address-wrapper,
-    #step2Form .cart-panel-buttons {
+    #step2Form {
         visibility: hidden;
+        height: 0;
+        overflow: hidden;
         pointer-events: none;
     }
 }
