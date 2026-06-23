@@ -818,6 +818,8 @@
             fixedEmail: 'info@flowervadi.com',
             countryId: '1',
             cityId: '1',
+            checkoutClickBound: false,
+            isProcessing: false,
 
             init: function () {
                 var self = this;
@@ -838,7 +840,20 @@
             bindCartCheckout: function () {
                 var self = this;
 
-                $(document).on('click', '#checkout-complete-shopping', function (event) {
+                if (this.checkoutClickBound) {
+                    return;
+                }
+                this.checkoutClickBound = true;
+
+                var handleCheckout = function (event) {
+                    var link = event.target && event.target.closest
+                        ? event.target.closest('#checkout-complete-shopping')
+                        : null;
+
+                    if (!link || !self.isCartPage()) {
+                        return;
+                    }
+
                     self.saveFromCart();
                     var data = self.getStoredData();
 
@@ -847,10 +862,25 @@
                     }
 
                     event.preventDefault();
+                    event.stopPropagation();
                     event.stopImmediatePropagation();
                     self.skipStep2FromCart(data);
-                    return false;
-                });
+                };
+
+                document.addEventListener('click', handleCheckout, true);
+
+                var prepareCheckoutLink = function () {
+                    $('#checkout-complete-shopping').each(function () {
+                        var $link = $(this);
+                        if (!$link.attr('data-fv-checkout-href')) {
+                            $link.attr('data-fv-checkout-href', $link.attr('href') || '');
+                        }
+                        $link.attr('href', 'javascript:void(0);');
+                    });
+                };
+
+                prepareCheckoutLink();
+                window.setTimeout(prepareCheckoutLink, 500);
             },
 
             getStep2Url: function () {
@@ -897,12 +927,16 @@
             applyCustomizationToFormData: function (formData, data) {
                 var name = this.splitName(this.getFieldValue(data, 'Alıcı Adı Soyadı'));
                 var district = this.parseDistrict(this.getFieldValue(data, 'Gönderim Bölgesi'));
+                var phone = this.getCheckoutPhone(data);
                 var values = {
                     email: this.fixedEmail,
                     country: this.countryId,
                     location: this.cityId,
                     subLocation: district,
-                    mobilePhoneNumber: this.getFieldValue(data, 'Alıcı Telefon Numarası'),
+                    phoneNumber: phone,
+                    mobilePhoneNumber: phone,
+                    billingPhoneNumber: phone,
+                    billingMobilePhoneNumber: phone,
                     address: this.getFieldValue(data, 'Alıcı Adresi'),
                     firstname: name.firstname,
                     surname: name.surname,
@@ -919,11 +953,13 @@
             },
 
             fallbackToStep2: function () {
+                this.isProcessing = false;
                 this.hideOverlay();
                 window.location.href = this.getStep2Url();
             },
 
             redirectAfterStep2Post: function (xhr) {
+                this.isProcessing = false;
                 var redirectUrl = xhr.getResponseHeader('Location');
                 var responseUrl = xhr.responseURL || '';
 
@@ -940,47 +976,94 @@
                 window.location.href = this.getStep3Url();
             },
 
+            submitStep2WithFetch: function (postUrl, formData) {
+                return window.fetch(postUrl, {
+                    method: 'POST',
+                    body: formData,
+                    credentials: 'include',
+                    redirect: 'manual'
+                }).then(function (response) {
+                    return response.text().then(function (body) {
+                        return {
+                            response: response,
+                            body: body
+                        };
+                    });
+                });
+            },
+
+            completeStep2FetchResponse: function (result) {
+                var response = result.response;
+                var body = result.body;
+                var redirectUrl = response.headers.get('Location');
+
+                if (/id=["']step2Form["']/.test(body)) {
+                    this.fallbackToStep2();
+                    return;
+                }
+
+                if (redirectUrl) {
+                    this.isProcessing = false;
+                    this.hideOverlay();
+                    window.location.href = redirectUrl;
+                    return;
+                }
+
+                if (response.url && response.url.indexOf('/order/step3') !== -1) {
+                    this.isProcessing = false;
+                    this.hideOverlay();
+                    window.location.href = response.url;
+                    return;
+                }
+
+                this.isProcessing = false;
+                this.hideOverlay();
+                window.location.href = this.getStep3Url();
+            },
+
             skipStep2FromCart: function (data) {
                 var self = this;
                 var step2Url = this.getStep2Url();
 
+                if (this.isProcessing) {
+                    return;
+                }
+                this.isProcessing = true;
+
                 this.showOverlay();
 
-                $.ajax({
-                    url: step2Url,
-                    type: 'GET',
-                    dataType: 'html'
-                }).done(function (html) {
+                window.fetch(step2Url, {
+                    method: 'GET',
+                    credentials: 'include'
+                }).then(function (response) {
+                    if (!response.ok) {
+                        throw new Error('step2-get-failed');
+                    }
+                    return response.text();
+                }).then(function (html) {
                     var $doc = $('<div>').append($.parseHTML(html, document, true));
                     var $form = $doc.find('#step2Form');
 
                     if (!$form.length) {
                         self.fallbackToStep2();
-                        return;
+                        return null;
                     }
 
                     var formData = self.buildFormDataFromHtml($form);
                     self.applyCustomizationToFormData(formData, data);
 
-                    $.ajax({
-                        url: $form.attr('action') || self.getStep3Url(),
-                        type: 'POST',
-                        data: formData,
-                        processData: false,
-                        contentType: false,
-                        xhrFields: {
-                            withCredentials: true
-                        }
-                    }).done(function (response, status, xhr) {
-                        if (typeof response === 'string' && response.indexOf('step2Form') !== -1) {
-                            self.fallbackToStep2();
-                            return;
-                        }
-                        self.redirectAfterStep2Post(xhr);
-                    }).fail(function () {
-                        self.fallbackToStep2();
-                    });
-                }).fail(function () {
+                    var postUrl = $form.attr('action') || self.getStep3Url();
+                    if (postUrl.indexOf('http') !== 0) {
+                        postUrl = window.location.origin + postUrl;
+                    }
+
+                    return self.submitStep2WithFetch(postUrl, formData);
+                }).then(function (result) {
+                    if (!result) {
+                        return;
+                    }
+                    self.completeStep2FetchResponse(result);
+                }).catch(function () {
                     self.fallbackToStep2();
                 });
             },
@@ -1170,18 +1253,70 @@
                 return $.trim(region || '').replace(/\s*\(\+[^)]*\)\s*$/i, '');
             },
 
+            normalizePhoneNumber: function (phone) {
+                var digits = $.trim(phone || '').replace(/\D/g, '');
+
+                if (digits.charAt(0) === '0') {
+                    digits = digits.substring(1);
+                }
+
+                if (digits.length === 12 && digits.indexOf('90') === 0) {
+                    digits = digits.substring(2);
+                }
+
+                return digits;
+            },
+
+            formatPhoneForCheckout: function (phone) {
+                var digits = this.normalizePhoneNumber(phone);
+
+                if (digits.length !== 10) {
+                    return $.trim(phone || '');
+                }
+
+                return '+90 (' +
+                    digits.substring(0, 3) + ') ' +
+                    digits.substring(3, 6) + ' ' +
+                    digits.substring(6, 8) + ' ' +
+                    digits.substring(8, 10);
+            },
+
+            getCheckoutPhone: function (data) {
+                return this.formatPhoneForCheckout(
+                    this.getFieldValue(data, 'Alıcı Telefon Numarası')
+                );
+            },
+
             splitName: function (fullName) {
                 var parts = $.trim(fullName || '').split(/\s+/).filter(Boolean);
+                var fallback = 'Musteri';
+                var firstname;
+                var surname;
+
                 if (!parts.length) {
-                    return { firstname: 'Musteri', surname: '.' };
+                    return { firstname: fallback, surname: fallback };
                 }
+
                 if (parts.length === 1) {
-                    return { firstname: parts[0], surname: '.' };
+                    firstname = parts[0];
+                    if (firstname.length < 2) {
+                        firstname = fallback;
+                    }
+                    surname = parts[0].length >= 2 ? parts[0] : fallback;
+                    return { firstname: firstname, surname: surname };
                 }
-                return {
-                    firstname: parts[0],
-                    surname: parts.slice(1).join(' ')
-                };
+
+                firstname = parts[0];
+                surname = parts.slice(1).join(' ');
+
+                if (firstname.length < 2) {
+                    firstname = fallback;
+                }
+                if (surname.length < 2) {
+                    surname = firstname.length >= 2 ? firstname : fallback;
+                }
+
+                return { firstname: firstname, surname: surname };
             },
 
             showOverlay: function () {
@@ -1205,12 +1340,29 @@
             },
 
             hasRequiredData: function (data) {
+                var fullName;
+                var address;
+                var name;
+                var phone;
+
+                if (!data) {
+                    return false;
+                }
+
+                fullName = this.getFieldValue(data, 'Alıcı Adı Soyadı');
+                address = this.getFieldValue(data, 'Alıcı Adresi');
+                name = this.splitName(fullName);
+                phone = this.normalizePhoneNumber(this.getFieldValue(data, 'Alıcı Telefon Numarası'));
+
                 return !!(
-                    data &&
                     this.getFieldValue(data, 'Gönderim Bölgesi') &&
-                    this.getFieldValue(data, 'Alıcı Adı Soyadı') &&
-                    this.getFieldValue(data, 'Alıcı Telefon Numarası') &&
-                    this.getFieldValue(data, 'Alıcı Adresi')
+                    fullName &&
+                    phone &&
+                    phone.length >= 10 &&
+                    address &&
+                    address.length >= 5 &&
+                    name.firstname.length >= 2 &&
+                    name.surname.length >= 2
                 );
             }
         },
