@@ -4523,13 +4523,57 @@ body {
 .product-customization {
     .product-customization-group {
         .product-customization-group-title {
-            margin-bottom: var(--spacer-4);
-            color: $color-text;
-            @include text-type-4;
+            display: none;
         }
     }
     .product-customization-field {
         margin-bottom: var(--spacer-4);
+        .control-label {
+            color: $color-text;
+            font-weight: 500;
+        }
+        .form-control {
+            color: $color-text;
+            background-color: $color-white;
+            border: 1px solid #b3b3b3;
+            box-shadow: none;
+            &:focus {
+                border-color: $color-text;
+                box-shadow: none;
+            }
+        }
+        select.form-control {
+            color: $color-text;
+            border-color: #b3b3b3;
+        }
+        textarea.form-control {
+            min-height: 96px;
+            resize: vertical;
+        }
+        .fv-custom-date-wrap {
+            position: relative;
+            .fv-customization-date {
+                cursor: pointer;
+                background-color: $color-white;
+            }
+            .fv-customization-date-picker {
+                position: absolute;
+                right: 0;
+                bottom: 0;
+                width: 1px;
+                height: 1px;
+                opacity: 0;
+                pointer-events: none;
+            }
+        }
+        .fv-customization-time {
+            color: $color-text;
+        }
+        .checkbox-custom {
+            input[type="checkbox"] + label {
+                color: $color-text;
+            }
+        }
     }
 }
 

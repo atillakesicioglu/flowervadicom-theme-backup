@@ -12,13 +12,87 @@
 			this.afterInit();
 		},
 
-		afterInit: function () {
+        afterInit: function () {
 			IdeaTheme.initSlider('.similar-products .products-content');
 			IdeaTheme.offeredinitSlider('.offered-products .products-content');
 			IdeaTheme.initSlider('.combined-products .products-content');
 			IdeaTheme.initLazyLoad();
             this.responsiveTabs();
             this.allButtonAddSpan();
+            this.initCustomizationFields();
+        },
+
+        initCustomizationFields: function () {
+            if (!$('.product-customization').length) {
+                return;
+            }
+            this.setupDeliveryDateField();
+            this.setupDeliveryTimeField();
+        },
+
+        setupDeliveryDateField: function () {
+            var $field = $('.product-customization-field[data-field-name="Teslimat Tarihi"] [data-selector="customization-form-field"]');
+            if (!$field.length || $field.data('fv-date-init')) {
+                return;
+            }
+            $field.data('fv-date-init', true);
+
+            var $wrap = $field.parent();
+            $wrap.addClass('fv-custom-date-wrap');
+
+            $field
+                .addClass('fv-customization-date')
+                .attr({
+                    readonly: true,
+                    autocomplete: 'off',
+                    placeholder: 'GG.AA.YYYY'
+                });
+
+            var $picker = $('<input type="date" class="fv-customization-date-picker" tabindex="-1" aria-hidden="true">');
+            var today = new Date();
+            $picker.attr('min', today.toISOString().split('T')[0]);
+            $wrap.append($picker);
+
+            var openPicker = function () {
+                if ($picker[0].showPicker) {
+                    $picker[0].showPicker();
+                } else {
+                    $picker.trigger('focus').trigger('click');
+                }
+            };
+
+            $field.on('click focus', function (event) {
+                event.preventDefault();
+                openPicker();
+            });
+
+            $picker.on('change', function () {
+                var value = this.value;
+                if (!value) {
+                    $field.val('');
+                    return;
+                }
+                var parts = value.split('-');
+                if (parts.length !== 3) {
+                    return;
+                }
+                $field.val(parts[2] + '.' + parts[1] + '.' + parts[0]);
+            });
+        },
+
+        setupDeliveryTimeField: function () {
+            var $field = $('.product-customization-field[data-field-name="Teslimat Saati"] [data-selector="customization-form-field"]');
+            if (!$field.length || $field.data('fv-time-init')) {
+                return;
+            }
+            $field.data('fv-time-init', true);
+
+            $field
+                .attr({
+                    type: 'time',
+                    step: 60
+                })
+                .addClass('fv-customization-time');
         },
 
         allButtonAddSpan: function() {
