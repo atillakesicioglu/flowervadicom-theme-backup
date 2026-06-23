@@ -87,12 +87,38 @@
             }
             $field.data('fv-time-init', true);
 
+            var $wrap = $field.parent();
+            $wrap.addClass('fv-custom-time-wrap');
+
             $field
+                .addClass('fv-customization-time')
                 .attr({
-                    type: 'time',
-                    step: 60
-                })
-                .addClass('fv-customization-time');
+                    type: 'text',
+                    readonly: true,
+                    autocomplete: 'off',
+                    placeholder: 'SS:DD'
+                });
+
+            var $picker = $('<input type="time" class="fv-customization-time-picker" step="60" tabindex="-1" aria-hidden="true">');
+            $wrap.append($picker);
+
+            var openPicker = function () {
+                if ($picker[0].showPicker) {
+                    $picker[0].showPicker();
+                } else {
+                    $picker.trigger('focus').trigger('click');
+                }
+            };
+
+            $field.on('click focus', function (event) {
+                event.preventDefault();
+                openPicker();
+            });
+
+            $picker.on('change', function () {
+                var value = $.trim(this.value || '');
+                $field.val(value).trigger('change');
+            });
         },
 
         allButtonAddSpan: function() {

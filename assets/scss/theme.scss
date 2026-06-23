@@ -4566,8 +4566,21 @@ body {
                 pointer-events: none;
             }
         }
-        .fv-customization-time {
-            color: $color-text;
+        .fv-custom-time-wrap {
+            position: relative;
+            .fv-customization-time {
+                cursor: pointer;
+                background-color: $color-white;
+            }
+            .fv-customization-time-picker {
+                position: absolute;
+                right: 0;
+                bottom: 0;
+                width: 1px;
+                height: 1px;
+                opacity: 0;
+                pointer-events: none;
+            }
         }
         .checkbox-custom {
             input[type="checkbox"] + label {
