@@ -5113,6 +5113,47 @@ body[class*="current-page-cart"] {
     }
 }
 
+body.fv-checkout-autofill-active {
+    #step2Form .address-wrapper,
+    #step2Form .cart-panel-buttons {
+        visibility: hidden;
+        pointer-events: none;
+    }
+}
+
+.fv-checkout-autofill-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.96);
+    .fv-checkout-autofill-overlay-inner {
+        text-align: center;
+        color: $color-text;
+        p {
+            margin: var(--spacer-4) 0 0;
+            font-size: var(--font-size-16);
+        }
+    }
+    .fv-checkout-autofill-spinner {
+        width: 40px;
+        height: 40px;
+        margin: 0 auto;
+        border: 3px solid #ededed;
+        border-top-color: $color-primary;
+        border-radius: 50%;
+        animation: fv-checkout-spin 0.8s linear infinite;
+    }
+}
+
+@keyframes fv-checkout-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
 {% if not theme.settings.detail_search_form %}
 .current-page-product-list-search {
     .contentbox-body,

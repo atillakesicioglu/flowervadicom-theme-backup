@@ -10,6 +10,7 @@
 			IdeaTheme.cart.init();
             IdeaTheme.shippingRegionFees.init();
             IdeaTheme.addonProducts.init();
+            IdeaTheme.checkoutAutoFill.init();
 			this.eventListener();
 			this.afterInit();
 		},
@@ -809,6 +810,186 @@
                     return null;
                 }
                 return this.regions[region] || null;
+            }
+        },
+
+        checkoutAutoFill: {
+            storageKey: 'fvCheckoutCustomization',
+            fixedEmail: 'info@flowervadi.com',
+            countryId: '1',
+            cityId: '1',
+
+            init: function () {
+                if (this.isCartPage()) {
+                    this.bindCartCheckout();
+                }
+                if (this.isGuestStep2()) {
+                    this.runStep2();
+                }
+            },
+
+            isCartPage: function () {
+                return $('body').hasClass('current-page-cart') || window.location.pathname.indexOf('/sepet') !== -1;
+            },
+
+            isGuestStep2: function () {
+                return window.location.pathname.indexOf('/order/step2') !== -1 &&
+                    $('#step2Form').length &&
+                    $('#step2Form .address-wrapper .custom-info-alert').length;
+            },
+
+            bindCartCheckout: function () {
+                var self = this;
+                $(document).on('click', '#checkout-complete-shopping', function () {
+                    self.saveFromCart();
+                });
+            },
+
+            saveFromCart: function () {
+                var $wrapper = $('.collapse-wrapper').first();
+                if (!$wrapper.length) {
+                    sessionStorage.removeItem(this.storageKey);
+                    return;
+                }
+
+                var data = {};
+                $wrapper.find('ul li').each(function () {
+                    var $li = $(this);
+                    var value = $.trim($li.find('span').first().text());
+                    var label = $.trim(
+                        $li.clone().children('span').remove().end().text()
+                            .replace(/^-\s*/, '')
+                            .replace(/\s*:\s*$/, '')
+                    );
+                    if (label && value) {
+                        data[label] = value;
+                    }
+                });
+
+                if ($.isEmptyObject(data)) {
+                    sessionStorage.removeItem(this.storageKey);
+                    return;
+                }
+
+                sessionStorage.setItem(this.storageKey, JSON.stringify(data));
+            },
+
+            getStoredData: function () {
+                try {
+                    var raw = sessionStorage.getItem(this.storageKey);
+                    return raw ? JSON.parse(raw) : null;
+                } catch (error) {
+                    return null;
+                }
+            },
+
+            parseDistrict: function (region) {
+                return $.trim(region || '').replace(/\s*\(\+[^)]*\)\s*$/i, '');
+            },
+
+            splitName: function (fullName) {
+                var parts = $.trim(fullName || '').split(/\s+/).filter(Boolean);
+                if (!parts.length) {
+                    return { firstname: '', surname: '' };
+                }
+                if (parts.length === 1) {
+                    return { firstname: parts[0], surname: '.' };
+                }
+                return {
+                    firstname: parts[0],
+                    surname: parts.slice(1).join(' ')
+                };
+            },
+
+            setFieldValue: function ($field, value) {
+                if (!$field.length) {
+                    return;
+                }
+                $field.val(value).trigger('change').trigger('blur');
+                $field.closest('.custom-placeholder').addClass('active');
+            },
+
+            showOverlay: function () {
+                if ($('.fv-checkout-autofill-overlay').length) {
+                    return;
+                }
+                $('body').addClass('fv-checkout-autofill-active');
+                $('body').append(
+                    '<div class="fv-checkout-autofill-overlay">' +
+                        '<div class="fv-checkout-autofill-overlay-inner">' +
+                            '<div class="fv-checkout-autofill-spinner"></div>' +
+                            '<p>Ödeme sayfasına yönlendiriliyorsunuz...</p>' +
+                        '</div>' +
+                    '</div>'
+                );
+            },
+
+            hideOverlay: function () {
+                $('body').removeClass('fv-checkout-autofill-active');
+                $('.fv-checkout-autofill-overlay').remove();
+            },
+
+            fillStep2Form: function (data) {
+                var name = this.splitName(data['Alıcı Adı Soyadı']);
+                var district = this.parseDistrict(data['Gönderim Bölgesi']);
+
+                this.setFieldValue($('#email'), this.fixedEmail);
+                this.setFieldValue($('#shippingCountry'), this.countryId);
+                this.setFieldValue($('#shippingLocation'), this.cityId);
+                this.setFieldValue($('#shippingSubLocation'), district);
+                this.setFieldValue($('#mobilePhoneNumber'), data['Alıcı Telefon Numarası'] || '');
+                this.setFieldValue($('#address'), data['Alıcı Adresi'] || '');
+                this.setFieldValue($('#firstname'), name.firstname);
+                this.setFieldValue($('#surname'), name.surname);
+
+                if ($('#individual').length && !$('#individual').is(':checked')) {
+                    $('#individual').prop('checked', true).trigger('change');
+                }
+                if ($('#differentBillingAddress').length && $('#differentBillingAddress').is(':checked')) {
+                    $('#differentBillingAddress').prop('checked', false).trigger('change');
+                }
+            },
+
+            hasRequiredData: function (data) {
+                return !!(data &&
+                    data['Gönderim Bölgesi'] &&
+                    data['Alıcı Adı Soyadı'] &&
+                    data['Alıcı Telefon Numarası'] &&
+                    data['Alıcı Adresi']);
+            },
+
+            submitStep2: function () {
+                var $button = $('#step2Form [data-selector="submit-button"]');
+                if ($button.length) {
+                    $button.trigger('click');
+                    return;
+                }
+                $('#step2Form').trigger('submit');
+            },
+
+            runStep2: function () {
+                var self = this;
+                var data = this.getStoredData();
+
+                if (!this.hasRequiredData(data)) {
+                    return;
+                }
+
+                this.showOverlay();
+                this.fillStep2Form(data);
+
+                window.setTimeout(function () {
+                    self.submitStep2();
+                }, 400);
+
+                window.setTimeout(function () {
+                    if (window.location.pathname.indexOf('/order/step2') !== -1) {
+                        self.hideOverlay();
+                        if (typeof IdeaApp.plugins !== 'undefined' && IdeaApp.plugins.notification) {
+                            IdeaApp.plugins.notification('Adres bilgileri otomatik doldurulamadı. Lütfen formu kontrol edin.', 'warning');
+                        }
+                    }
+                }, 12000);
             }
         },
 
