@@ -533,6 +533,144 @@
             }
         },
 
+        getDeliveryTimeSlots: function () {
+            return [
+                { id: 'morning', label: '10.00 - 14.00', value: '10:00 - 14:00' },
+                { id: 'afternoon', label: '14.00 - 20.00', value: '14:00 - 20:00' }
+            ];
+        },
+
+        isDeliveryMinuteBeforeCutoff: function (cutoffHour, cutoffMinute) {
+            var now = new Date();
+            var hour = now.getHours();
+            var minute = now.getMinutes();
+
+            if (hour < cutoffHour) {
+                return true;
+            }
+            if (hour > cutoffHour) {
+                return false;
+            }
+            return minute < cutoffMinute;
+        },
+
+        isTodayDeliveryDateAllowed: function () {
+            return this.isDeliveryMinuteBeforeCutoff(19, 1);
+        },
+
+        isDeliverySlotAvailableToday: function (slotId) {
+            if (slotId === 'morning') {
+                return this.isDeliveryMinuteBeforeCutoff(13, 1);
+            }
+            if (slotId === 'afternoon') {
+                return this.isDeliveryMinuteBeforeCutoff(19, 1);
+            }
+            return true;
+        },
+
+        isDeliveryDateToday: function (date) {
+            if (!date) {
+                return false;
+            }
+            return date.getTime() === this.startOfDeliveryDay(new Date()).getTime();
+        },
+
+        initDeliveryScheduleState: function () {
+            if (!this.deliveryScheduleState) {
+                this.deliveryScheduleState = {
+                    dateUi: null,
+                    timeUi: null,
+                    refreshTimer: null
+                };
+            }
+            return this.deliveryScheduleState;
+        },
+
+        registerDeliveryDateUi: function (dateUi) {
+            this.initDeliveryScheduleState().dateUi = dateUi;
+        },
+
+        registerDeliveryTimeUi: function (timeUi) {
+            this.initDeliveryScheduleState().timeUi = timeUi;
+            this.applyDeliveryScheduleRules();
+            this.startDeliveryScheduleRefresh();
+        },
+
+        startDeliveryScheduleRefresh: function () {
+            var self = this;
+            var state = this.deliveryScheduleState;
+
+            if (!state || state.refreshTimer) {
+                return;
+            }
+
+            state.refreshTimer = window.setInterval(function () {
+                self.applyDeliveryScheduleRules();
+            }, 60000);
+        },
+
+        setDeliveryOptionDisabled: function ($option, disabled) {
+            if (!$option || !$option.length) {
+                return;
+            }
+
+            $option.toggleClass('is-disabled', disabled).attr('aria-disabled', disabled ? 'true' : 'false');
+        },
+
+        setDeliverySlotDisabled: function ($slot, disabled) {
+            if (!$slot || !$slot.length) {
+                return;
+            }
+
+            $slot.prop('disabled', disabled).toggleClass('is-disabled', disabled).attr('aria-disabled', disabled ? 'true' : 'false');
+        },
+
+        applyDeliveryScheduleRules: function () {
+            var self = this;
+            var state = this.deliveryScheduleState;
+
+            if (!state || !state.dateUi || !state.timeUi) {
+                return;
+            }
+
+            var dateUi = state.dateUi;
+            var timeUi = state.timeUi;
+            var todayAllowed = self.isTodayDeliveryDateAllowed();
+            var selectedDate = self.parseDeliveryDateValue(dateUi.$field.val());
+            var isTodaySelected = self.isDeliveryDateToday(selectedDate);
+            var $todayOption = dateUi.$options.find('[data-offset="0"]');
+
+            self.setDeliveryOptionDisabled($todayOption, !todayAllowed);
+            dateUi.$calendarPicker.attr('min', self.formatDeliveryIsoDate(todayAllowed ? dateUi.today : self.addDeliveryDays(dateUi.today, 1)));
+
+            if (!todayAllowed && isTodaySelected) {
+                dateUi.applyDate(dateUi.getPresetDate(1), dateUi.$options.find('[data-offset="1"]'), true);
+                isTodaySelected = false;
+            }
+
+            timeUi.slots.forEach(function (slot) {
+                var $btn = timeUi.$slotButtons[slot.id];
+                var disabled = isTodaySelected && !self.isDeliverySlotAvailableToday(slot.id);
+                self.setDeliverySlotDisabled($btn, disabled);
+            });
+
+            var currentValue = $.trim(timeUi.$field.val() || '');
+            if (currentValue === '10:00 - 16:00') {
+                currentValue = '10:00 - 14:00';
+            }
+
+            var activeSlot = null;
+            timeUi.slots.forEach(function (slot) {
+                if (slot.value === currentValue) {
+                    activeSlot = slot;
+                }
+            });
+
+            if (activeSlot && isTodaySelected && !self.isDeliverySlotAvailableToday(activeSlot.id)) {
+                timeUi.clearSelection();
+            }
+        },
+
         setupDeliveryDateField: function () {
             var self = this;
             var $field = $('.product-customization-field[data-field-name="Teslimat Tarihi"] [data-selector="customization-form-field"]');
@@ -609,13 +747,16 @@
                 $option.addClass('is-selected').attr('aria-pressed', 'true');
             };
 
-            var applyDate = function (date, $activeOption) {
+            var applyDate = function (date, $activeOption, skipRules) {
                 $field.val(self.formatDeliveryDateValue(date)).trigger('change');
                 $calendarPicker.val(self.formatDeliveryIsoDate(date));
                 if ($activeOption && $activeOption.length) {
                     setActiveOption($activeOption);
                 }
                 self.notifyCustomizationChange();
+                if (!skipRules) {
+                    self.applyDeliveryScheduleRules();
+                }
             };
 
             presets.forEach(function (preset) {
@@ -630,6 +771,9 @@
 
                 $option.on('click', function (event) {
                     event.preventDefault();
+                    if ($option.hasClass('is-disabled')) {
+                        return;
+                    }
                     applyDate(getPresetDate(preset.offset), $option);
                 });
 
@@ -668,6 +812,13 @@
                     return;
                 }
                 var selectedDate = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+
+                if (!self.isTodayDeliveryDateAllowed() && self.isDeliveryDateToday(selectedDate)) {
+                    $calendarPicker.val(self.formatDeliveryIsoDate(self.addDeliveryDays(today, 1)));
+                    applyDate(self.addDeliveryDays(today, 1), $options.find('[data-offset="1"]'));
+                    return;
+                }
+
                 var matchedPreset = null;
 
                 presets.forEach(function (preset) {
@@ -700,9 +851,20 @@
                 } else {
                     setActiveOption($calendarOption);
                 }
-            } else {
+            } else if (self.isTodayDeliveryDateAllowed()) {
                 applyDate(today, $options.find('.fv-delivery-date-option[data-offset="0"]'));
+            } else {
+                applyDate(self.addDeliveryDays(today, 1), $options.find('.fv-delivery-date-option[data-offset="1"]'));
             }
+
+            self.registerDeliveryDateUi({
+                $field: $field,
+                $options: $options,
+                $calendarPicker: $calendarPicker,
+                today: today,
+                getPresetDate: getPresetDate,
+                applyDate: applyDate
+            });
         },
 
         setupDeliveryTimeField: function () {
@@ -715,10 +877,8 @@
 
             var $fieldWrap = $field.closest('.product-customization-field');
             var $wrap = $field.parent();
-            var slots = [
-                { label: '10.00 - 16.00', value: '10:00 - 16:00' },
-                { label: '14.00 - 20.00', value: '14:00 - 20:00' }
-            ];
+            var slots = self.getDeliveryTimeSlots();
+            var $slotButtons = {};
 
             $fieldWrap.addClass('fv-delivery-time-field');
             $wrap.addClass('fv-delivery-time-wrap');
@@ -735,13 +895,19 @@
                 });
 
             var $ui = $('<div class="fv-delivery-time-ui" role="group" aria-label="Teslimat saati seçimi"></div>');
-            var $slots = $('<div class="fv-delivery-time-slots"></div>');
-            $ui.append($slots);
+            var $slotsWrap = $('<div class="fv-delivery-time-slots"></div>');
+            $ui.append($slotsWrap);
             $wrap.append($ui);
 
             var setActiveSlot = function ($slot) {
-                $slots.find('.fv-delivery-time-slot').removeClass('is-selected').attr('aria-pressed', 'false');
+                $slotsWrap.find('.fv-delivery-time-slot').removeClass('is-selected').attr('aria-pressed', 'false');
                 $slot.addClass('is-selected').attr('aria-pressed', 'true');
+            };
+
+            var clearSelection = function () {
+                $field.val('').trigger('change');
+                $slotsWrap.find('.fv-delivery-time-slot').removeClass('is-selected').attr('aria-pressed', 'false');
+                self.notifyCustomizationChange();
             };
 
             var applySlot = function (slot, $slotButton) {
@@ -753,28 +919,45 @@
             slots.forEach(function (slot) {
                 var $slot = $('<button type="button" class="fv-delivery-time-slot"></button>')
                     .attr({
+                        'data-slot-id': slot.id,
                         'data-value': slot.value,
                         'aria-pressed': 'false'
                     })
                     .text(slot.label);
 
+                $slotButtons[slot.id] = $slot;
+
                 $slot.on('click', function (event) {
                     event.preventDefault();
+                    if ($slot.hasClass('is-disabled') || $slot.prop('disabled')) {
+                        return;
+                    }
                     applySlot(slot, $slot);
                 });
 
-                $slots.append($slot);
+                $slotsWrap.append($slot);
             });
 
             var currentValue = $.trim($field.val() || '');
+            if (currentValue === '10:00 - 16:00') {
+                currentValue = '10:00 - 14:00';
+            }
             if (currentValue) {
-                var $matched = $slots.find('.fv-delivery-time-slot').filter(function () {
+                var $matched = $slotsWrap.find('.fv-delivery-time-slot').filter(function () {
                     return $.trim($(this).attr('data-value')) === currentValue || $.trim($(this).text()) === currentValue;
                 }).first();
                 if ($matched.length) {
                     setActiveSlot($matched);
                 }
             }
+
+            self.registerDeliveryTimeUi({
+                $field: $field,
+                $slots: $slotsWrap,
+                $slotButtons: $slotButtons,
+                slots: slots,
+                clearSelection: clearSelection
+            });
         },
 
         allButtonAddSpan: function() {

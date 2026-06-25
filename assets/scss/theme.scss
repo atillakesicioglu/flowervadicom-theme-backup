@@ -4782,6 +4782,12 @@ body {
                     color: $color-white;
                 }
             }
+            &.is-disabled {
+                opacity: 0.45;
+                cursor: not-allowed;
+                pointer-events: none;
+                box-shadow: none;
+            }
         }
         .fv-delivery-date-option-date {
             display: block;
@@ -4878,6 +4884,18 @@ body {
                 background: $color-primary;
                 border-color: $color-primary;
                 color: $color-white;
+            }
+            &.is-disabled,
+            &:disabled {
+                opacity: 0.45;
+                cursor: not-allowed;
+                background: #f3f3f3;
+                color: #8a8a8a;
+                border-color: #e0e0e0;
+                &:hover,
+                &:focus {
+                    border-color: #e0e0e0;
+                }
             }
         }
         .fv-custom-date-wrap {
