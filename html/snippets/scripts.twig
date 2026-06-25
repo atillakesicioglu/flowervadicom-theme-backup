@@ -1,3 +1,12 @@
 <link rel="preload" as="script" href="{{ themeAsset('javascript/theme.js') }}">
+<script type="text/javascript">
+    window.fvCartShippingConfig = {
+        tierIds: [
+            {{ theme.settings.shipping_tier_yakin_product_id | default('803') | json_encode | raw }},
+            {{ theme.settings.shipping_tier_orta_product_id | default('804') | json_encode | raw }},
+            {{ theme.settings.shipping_tier_uzak_product_id | default('805') | json_encode | raw }}
+        ]
+    };
+</script>
 <script type="text/javascript" src="{{ themeAsset('javascript/theme.js') }}"></script>
 <script type="text/javascript" src="{{ themeAsset('javascript/navigation-menu.js') }}"></script>

@@ -1,6 +1,19 @@
 {% extends 'html/layouts/content-only.twig' %}
 {% import 'html/snippets/icon-set.twig' as iconset %}
 {% block page_scripts %}
+    {% if theme.settings.shipping_regions_status %}
+        <script type="text/javascript" src="{{ themeAsset('javascript/shipping-neighborhoods-data.js') }}"></script>
+        <script type="text/javascript">
+            window.fvShippingRegions = {
+                active: true,
+                tiers: {
+                    yakin: {{ theme.settings.shipping_tier_yakin_product_id | default('803') | json_encode | raw }},
+                    orta: {{ theme.settings.shipping_tier_orta_product_id | default('804') | json_encode | raw }},
+                    uzak: {{ theme.settings.shipping_tier_uzak_product_id | default('805') | json_encode | raw }}
+                }
+            };
+        </script>
+    {% endif %}
 	<script type="text/javascript" src="{{ themeAsset('javascript/jquery.elevatezoom.js') }}"></script>
 	<script type="text/javascript" src="{{ themeAsset('javascript/product.js') }}"></script>
     {% if theme.settings.addon_products_status %}

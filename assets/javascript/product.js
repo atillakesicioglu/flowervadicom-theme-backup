@@ -28,97 +28,753 @@
             }
             this.setupDeliveryDateField();
             this.setupDeliveryTimeField();
+            this.setupShippingRegionField();
+        },
+
+        getShippingNeighborhoods: function () {
+            if (window.fvShippingNeighborhoodsList) {
+                return window.fvShippingNeighborhoodsList;
+            }
+            return this.mergeShippingNeighborhoodLists([], []);
+        },
+
+        mergeShippingNeighborhoodLists: function (baseItems, customItems) {
+            var map = {};
+            var items = [];
+            var index;
+            var item;
+            var key;
+            var self = this;
+
+            for (index = 0; index < baseItems.length; index++) {
+                item = baseItems[index];
+                if (item && item.label) {
+                    map[self.normalizeShippingSearch(item.label)] = item;
+                }
+            }
+            for (index = 0; index < customItems.length; index++) {
+                item = customItems[index];
+                if (item && item.label) {
+                    map[self.normalizeShippingSearch(item.label)] = item;
+                }
+            }
+            for (key in map) {
+                if (Object.prototype.hasOwnProperty.call(map, key)) {
+                    items.push(map[key]);
+                }
+            }
+            return items;
+        },
+
+        normalizeShippingSearch: function (value) {
+            return $.trim(value || '').toLocaleLowerCase('tr');
+        },
+
+        matchesShippingSearch: function (label, query) {
+            if (!query) {
+                return true;
+            }
+            return this.normalizeShippingSearch(label).indexOf(this.normalizeShippingSearch(query)) !== -1;
+        },
+
+        loadShippingNeighborhoods: function (callback) {
+            var self = this;
+            var config = window.fvShippingRegions;
+            var baseItems;
+            var customItems;
+
+            if (!config || !config.active) {
+                callback([]);
+                return;
+            }
+
+            if (window.fvShippingNeighborhoodsList) {
+                callback(window.fvShippingNeighborhoodsList);
+                return;
+            }
+
+            baseItems = window.FV_SHIPPING_NEIGHBORHOODS || [];
+            window.fvShippingNeighborhoodsList = self.mergeShippingNeighborhoodLists(baseItems, []);
+            callback(window.fvShippingNeighborhoodsList);
+        },
+
+        setupShippingRegionField: function () {
+            var self = this;
+            var config = window.fvShippingRegions;
+            var $field = $('.product-customization-field[data-field-name="Gönderim Bölgesi"] [data-selector="customization-form-field"]');
+
+            if (!config || !config.active || !$field.length || $field.data('fv-shipping-init')) {
+                return;
+            }
+            $field.data('fv-shipping-init', true);
+
+            var $control = $field.parent();
+            $control.addClass('fv-shipping-region-control fv-shipping-region-loading');
+            $control.append('<div class="fv-shipping-region-status">Mahalle listesi yükleniyor...</div>');
+
+            self.loadShippingNeighborhoods(function (neighborhoods) {
+                $control.find('.fv-shipping-region-status').remove();
+                $control.removeClass('fv-shipping-region-loading');
+
+                if (!neighborhoods.length && (!window.FV_SHIPPING_NEIGHBORHOODS || !window.FV_SHIPPING_NEIGHBORHOODS.length)) {
+                    $control.append('<div class="fv-shipping-region-status fv-shipping-region-error">Mahalle verisi bulunamadi. Temaya shipping-neighborhoods-data.js dosyasini yukleyin.</div>');
+                    return;
+                }
+
+                self.initShippingRegionPicker($field, neighborhoods);
+            });
+        },
+
+        initShippingRegionPicker: function ($field, neighborhoods) {
+            var self = this;
+            neighborhoods = (neighborhoods || []).filter(function (item) {
+                return item && item.active !== false;
+            });
+            var $fieldWrap = $field.closest('.product-customization-field');
+            var $control = $field.parent();
+            var state = {
+                open: false,
+                view: 'districts',
+                district: '',
+                query: '',
+                page: 0,
+                pageSize: 80
+            };
+
+            $fieldWrap.find('.select2-container').remove();
+            $field
+                .addClass('fv-shipping-region-native')
+                .attr({
+                    tabindex: '-1',
+                    'aria-hidden': 'true'
+                })
+                .hide();
+
+            $control.addClass('fv-shipping-region-control');
+            $control.find('.fv-shipping-region-picker').remove();
+
+            var $picker = $('<div class="fv-shipping-region-picker"></div>');
+            var $searchWrap = $('<div class="fv-shipping-region-search-wrap"></div>');
+            var $valueDisplay = $('<div class="fv-shipping-region-value" tabindex="0" role="button" aria-label="Gönderim bölgesi seç"></div>');
+            var $search = $('<input type="text" class="form-control fv-shipping-region-search" placeholder="Mahalle veya semt ara..." autocomplete="off">');
+            var $toggle = $('<button type="button" class="fv-shipping-region-toggle" aria-label="Gönderim bölgesi listesi"></button>');
+            var $panel = $('<div class="fv-shipping-region-panel"></div>');
+
+            $searchWrap.append($valueDisplay, $search, $toggle);
+            $picker.append($searchWrap, $panel);
+            $control.append($picker);
+
+            var getActiveByDistrict = function (district) {
+                var normalized = self.normalizeShippingSearch(district);
+                return neighborhoods.filter(function (item) {
+                    return self.normalizeShippingSearch(item.district) === normalized;
+                }).sort(function (a, b) {
+                    return a.label.localeCompare(b.label, 'tr');
+                });
+            };
+
+            var getAvailableDistricts = function () {
+                var map = {};
+                neighborhoods.forEach(function (item) {
+                    if (item && item.district) {
+                        map[item.district] = true;
+                    }
+                });
+                return Object.keys(map).sort(function (a, b) {
+                    return a.localeCompare(b, 'tr');
+                });
+            };
+
+            var renderPagedList = function (items, title) {
+                var totalPages = Math.max(1, Math.ceil(items.length / state.pageSize));
+                var safePage = Math.min(state.page, totalPages - 1);
+                var start = safePage * state.pageSize;
+                var pageItems = items.slice(start, start + state.pageSize);
+                var $list = $('<div class="fv-shipping-region-list"></div>');
+                var $wrap = $('<div></div>');
+
+                if (title) {
+                    $wrap.append('<div class="fv-shipping-region-section-title">' + title + '</div>');
+                }
+
+                if (!pageItems.length) {
+                    $list.append('<div class="fv-shipping-region-empty">Sonuç bulunamadı</div>');
+                } else {
+                    pageItems.forEach(function (item) {
+                        $list.append(
+                            $('<button type="button" class="fv-shipping-region-item"></button>')
+                                .attr('data-label', item.label)
+                                .text(item.label)
+                        );
+                    });
+                }
+
+                $wrap.append($list);
+
+                if (items.length > state.pageSize) {
+                    var $pager = $('<div class="fv-shipping-region-pager"></div>');
+                    $pager.append(
+                        $('<button type="button" class="fv-shipping-region-page-btn" data-action="prev"></button>')
+                            .prop('disabled', safePage === 0)
+                            .text('Önceki')
+                    );
+                    $pager.append(
+                        $('<span class="fv-shipping-region-page-info"></span>')
+                            .text((safePage + 1) + ' / ' + totalPages + ' (' + items.length + ' mahalle)')
+                    );
+                    $pager.append(
+                        $('<button type="button" class="fv-shipping-region-page-btn" data-action="next"></button>')
+                            .prop('disabled', safePage >= totalPages - 1)
+                            .text('Sonraki')
+                    );
+                    $wrap.append($pager);
+                }
+
+                return $wrap;
+            };
+
+            var renderSearchResults = function (query) {
+                var results = neighborhoods.filter(function (item) {
+                    return self.matchesShippingSearch(item.label, query);
+                });
+
+                return renderPagedList(results, 'Arama Sonuçları');
+            };
+
+            var renderDistricts = function () {
+                var districts = getAvailableDistricts();
+                var $list = $('<div class="fv-shipping-region-list"></div>');
+
+                if (!neighborhoods.length) {
+                    return $('<div></div>')
+                        .append('<div class="fv-shipping-region-section-title"><span class="fv-shipping-region-pin"></span>Gönderim Bölgeleri</div>')
+                        .append('<div class="fv-shipping-region-empty">Mahalle listesi yüklenemedi. Sayfayı yenileyin veya daha sonra tekrar deneyin.</div>');
+                }
+
+                if (!districts.length) {
+                    return $('<div></div>')
+                        .append('<div class="fv-shipping-region-section-title"><span class="fv-shipping-region-pin"></span>Gönderim Bölgeleri</div>')
+                        .append('<div class="fv-shipping-region-empty">Aktif mahalle bulunamadı.</div>');
+                }
+
+                districts.forEach(function (district) {
+                    var count = getActiveByDistrict(district).length;
+                    $list.append(
+                        $('<button type="button" class="fv-shipping-region-side"></button>')
+                            .attr('data-district', district)
+                            .append($('<span class="fv-shipping-region-side-label"></span>').text(district))
+                            .append($('<span class="fv-shipping-region-side-count"></span>').text(count + ' mahalle'))
+                            .append('<span class="fv-shipping-region-chevron">›</span>')
+                    );
+                });
+
+                return $('<div></div>')
+                    .append('<div class="fv-shipping-region-section-title"><span class="fv-shipping-region-pin"></span>İlçe Seçin</div>')
+                    .append('<div class="fv-shipping-region-hint">Arama kutusuna yazabilir veya ilçe seçerek mahalle listesine gidebilirsiniz.</div>')
+                    .append($list);
+            };
+
+            var renderDistrictList = function (district) {
+                var items = getActiveByDistrict(district);
+                var $content = renderPagedList(items, district);
+
+                $content.prepend('<button type="button" class="fv-shipping-region-back" data-action="back">‹ TÜM İLÇELER</button>');
+                return $content;
+            };
+
+            var renderPanel = function () {
+                var $content;
+
+                if ($.trim(state.query)) {
+                    $content = renderSearchResults(state.query);
+                } else if (state.view === 'list' && state.district) {
+                    $content = renderDistrictList(state.district);
+                } else {
+                    $content = renderDistricts();
+                }
+
+                $panel.empty().append($content.children());
+            };
+
+            var updateSelectedDisplay = function (label) {
+                var value = $.trim(label || '');
+
+                if (value) {
+                    $valueDisplay.text(value).attr('title', value);
+                    $picker.addClass('has-value');
+                } else {
+                    $valueDisplay.text('').removeAttr('title');
+                    $picker.removeClass('has-value');
+                }
+            };
+
+            var focusSearchInput = function () {
+                window.setTimeout(function () {
+                    var input = $search.get(0);
+                    if (!input) {
+                        return;
+                    }
+                    input.focus();
+                    var length = input.value.length;
+                    if (input.setSelectionRange) {
+                        input.setSelectionRange(length, length);
+                    }
+                }, 0);
+            };
+
+            var openPicker = function (query) {
+                if (typeof query === 'string') {
+                    state.query = query;
+                }
+                state.open = true;
+                $picker.addClass('is-open');
+                $search.val(state.query || '');
+                focusSearchInput();
+                renderPanel();
+            };
+
+            var setOpen = function (open) {
+                state.open = open;
+                $picker.toggleClass('is-open', open);
+
+                if (open) {
+                    $search.val(state.query || '');
+                    focusSearchInput();
+                } else {
+                    state.query = '';
+                    $search.val('');
+                }
+
+                renderPanel();
+            };
+
+            var selectLabel = function (label) {
+                if ($field.is('select')) {
+                    if (!$field.find('option').filter(function () {
+                        return $(this).val() === label;
+                    }).length) {
+                        $field.append($('<option></option>').val(label).text(label));
+                    }
+                }
+                $field.val(label).trigger('change');
+                updateSelectedDisplay(label);
+                if (window.IdeaTheme && IdeaTheme.checkoutAutoFill && typeof IdeaTheme.checkoutAutoFill.saveFromProductPage === 'function') {
+                    IdeaTheme.checkoutAutoFill.saveFromProductPage();
+                }
+                state.query = '';
+                state.view = 'districts';
+                state.district = '';
+                state.page = 0;
+                $search.val('');
+                setOpen(false);
+            };
+
+            $searchWrap.on('click', function (event) {
+                event.stopPropagation();
+            });
+
+            $search.on('mousedown', function (event) {
+                event.stopPropagation();
+            });
+
+            $search.on('focus', function (event) {
+                event.stopPropagation();
+                if (!state.open) {
+                    openPicker($search.val() || '');
+                }
+            });
+
+            $search.on('click', function (event) {
+                event.stopPropagation();
+            });
+
+            $valueDisplay.on('click', function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+                openPicker('');
+            });
+
+            $valueDisplay.on('keydown', function (event) {
+                var key = event.key || '';
+
+                if (event.which === 13 || event.which === 32 || event.which === 40) {
+                    event.preventDefault();
+                    openPicker('');
+                    return;
+                }
+
+                if (key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+                    event.preventDefault();
+                    openPicker(key);
+                }
+            });
+
+            $search.on('input', function () {
+                state.query = $(this).val();
+                state.view = 'districts';
+                state.district = '';
+                state.page = 0;
+
+                if (!state.open) {
+                    state.open = true;
+                    $picker.addClass('is-open');
+                }
+
+                renderPanel();
+            });
+
+            $toggle.on('click', function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+                setOpen(!state.open);
+            });
+
+            $panel.on('mousedown click', function (event) {
+                event.stopPropagation();
+            });
+
+            $panel.on('click', '.fv-shipping-region-side', function (event) {
+                event.preventDefault();
+                state.view = 'list';
+                state.district = $(this).attr('data-district');
+                state.query = '';
+                state.page = 0;
+                $search.val('');
+                renderPanel();
+            });
+
+            $panel.on('click', '.fv-shipping-region-page-btn', function (event) {
+                event.preventDefault();
+                var action = $(this).attr('data-action');
+                if (action === 'prev') {
+                    state.page = Math.max(0, state.page - 1);
+                } else if (action === 'next') {
+                    state.page += 1;
+                }
+                renderPanel();
+            });
+
+            $panel.on('click', '.fv-shipping-region-item', function (event) {
+                event.preventDefault();
+                selectLabel($(this).attr('data-label'));
+            });
+
+            $panel.on('click', '.fv-shipping-region-back', function (event) {
+                event.preventDefault();
+                state.view = 'districts';
+                state.district = '';
+                renderPanel();
+            });
+
+            $(document).on('click.fvShippingRegion', function (event) {
+                if (!$(event.target).closest('.fv-shipping-region-picker').length) {
+                    setOpen(false);
+                }
+            });
+
+            if ($field.val()) {
+                updateSelectedDisplay($field.val());
+            }
+        },
+
+        pad2: function (value) {
+            value = parseInt(value, 10);
+            return value < 10 ? '0' + value : String(value);
+        },
+
+        getDeliveryMonthsTr: function () {
+            return ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+        },
+
+        getDeliveryDaysTr: function () {
+            return ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+        },
+
+        formatDeliveryDateLabel: function (date) {
+            var months = this.getDeliveryMonthsTr();
+            return date.getDate() + ' ' + months[date.getMonth()];
+        },
+
+        formatDeliveryDateValue: function (date) {
+            return this.pad2(date.getDate()) + '.' + this.pad2(date.getMonth() + 1) + '.' + date.getFullYear();
+        },
+
+        formatDeliveryIsoDate: function (date) {
+            return date.getFullYear() + '-' + this.pad2(date.getMonth() + 1) + '-' + this.pad2(date.getDate());
+        },
+
+        addDeliveryDays: function (date, days) {
+            var result = new Date(date.getTime());
+            result.setDate(result.getDate() + days);
+            return result;
+        },
+
+        startOfDeliveryDay: function (date) {
+            return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+        },
+
+        parseDeliveryDateValue: function (value) {
+            var parts = $.trim(value || '').split('.');
+            if (parts.length !== 3) {
+                return null;
+            }
+            var day = parseInt(parts[0], 10);
+            var month = parseInt(parts[1], 10) - 1;
+            var year = parseInt(parts[2], 10);
+            if (!day || month < 0 || !year) {
+                return null;
+            }
+            return new Date(year, month, day);
+        },
+
+        notifyCustomizationChange: function () {
+            if (window.IdeaTheme && IdeaTheme.checkoutAutoFill && typeof IdeaTheme.checkoutAutoFill.saveFromProductPage === 'function') {
+                IdeaTheme.checkoutAutoFill.saveFromProductPage();
+            }
         },
 
         setupDeliveryDateField: function () {
+            var self = this;
             var $field = $('.product-customization-field[data-field-name="Teslimat Tarihi"] [data-selector="customization-form-field"]');
             if (!$field.length || $field.data('fv-date-init')) {
                 return;
             }
             $field.data('fv-date-init', true);
 
+            var $fieldWrap = $field.closest('.product-customization-field');
             var $wrap = $field.parent();
-            $wrap.addClass('fv-custom-date-wrap');
+            var today = self.startOfDeliveryDay(new Date());
+            var presets = [
+                { offset: 0, subLabel: 'Bugün' },
+                { offset: 1, subLabel: 'Yarın' },
+                { offset: 2, subLabel: '' }
+            ];
+
+            $fieldWrap.addClass('fv-delivery-date-field');
+            $wrap.addClass('fv-delivery-date-wrap');
+            $wrap.find('.fv-delivery-date-ui').remove();
 
             $field
-                .addClass('fv-customization-date')
+                .addClass('fv-delivery-native-field')
                 .attr({
                     readonly: true,
                     autocomplete: 'off',
-                    placeholder: 'GG.AA.YYYY'
+                    tabindex: '-1',
+                    'aria-hidden': 'true'
                 });
 
-            var $picker = $('<input type="date" class="fv-customization-date-picker" tabindex="-1" aria-hidden="true">');
-            var today = new Date();
-            $picker.attr('min', today.toISOString().split('T')[0]);
-            $wrap.append($picker);
+            var $ui = $('<div class="fv-delivery-date-ui" role="group" aria-label="Teslimat tarihi seçimi"></div>');
+            var $options = $('<div class="fv-delivery-date-options"></div>');
+            var calendarInputId = 'fv-delivery-calendar-' + String(Date.now()) + String(Math.floor(Math.random() * 1000));
+            var $calendarPicker = $('<input type="date" class="fv-delivery-date-calendar-input">')
+                .attr({
+                    id: calendarInputId,
+                    min: self.formatDeliveryIsoDate(today),
+                    'aria-label': 'Takvimden teslimat tarihi seçin'
+                });
 
-            var openPicker = function () {
-                if ($picker[0].showPicker) {
-                    $picker[0].showPicker();
-                } else {
-                    $picker.trigger('focus').trigger('click');
+            $wrap.append($ui);
+            $ui.append($options);
+
+            var openCalendarPicker = function () {
+                var input = $calendarPicker[0];
+                if (!input) {
+                    return;
                 }
+                input.focus();
+                if (typeof input.showPicker === 'function') {
+                    try {
+                        input.showPicker();
+                        return;
+                    } catch (error) {
+                        // iOS / bazı tarayıcılarda showPicker kullanıcı jesti olmadan patlayabiliyor.
+                    }
+                }
+                input.click();
             };
 
-            $field.on('click focus', function (event) {
-                event.preventDefault();
-                openPicker();
+            var getPresetDate = function (offset) {
+                return self.startOfDeliveryDay(self.addDeliveryDays(today, offset));
+            };
+
+            var getPresetLabel = function (preset) {
+                if (preset.subLabel) {
+                    return preset.subLabel;
+                }
+                return self.getDeliveryDaysTr()[getPresetDate(preset.offset).getDay()];
+            };
+
+            var setActiveOption = function ($option) {
+                $options.find('.fv-delivery-date-option').removeClass('is-selected').attr('aria-pressed', 'false');
+                $option.addClass('is-selected').attr('aria-pressed', 'true');
+            };
+
+            var applyDate = function (date, $activeOption) {
+                $field.val(self.formatDeliveryDateValue(date)).trigger('change');
+                $calendarPicker.val(self.formatDeliveryIsoDate(date));
+                if ($activeOption && $activeOption.length) {
+                    setActiveOption($activeOption);
+                }
+                self.notifyCustomizationChange();
+            };
+
+            presets.forEach(function (preset) {
+                var date = getPresetDate(preset.offset);
+                var $option = $('<button type="button" class="fv-delivery-date-option"></button>')
+                    .attr({
+                        'data-offset': preset.offset,
+                        'aria-pressed': 'false'
+                    })
+                    .append($('<span class="fv-delivery-date-option-date"></span>').text(self.formatDeliveryDateLabel(date)))
+                    .append($('<span class="fv-delivery-date-option-label"></span>').text(getPresetLabel(preset)));
+
+                $option.on('click', function (event) {
+                    event.preventDefault();
+                    applyDate(getPresetDate(preset.offset), $option);
+                });
+
+                $options.append($option);
             });
 
-            $picker.on('change', function () {
+            var $calendarOption = $('<label class="fv-delivery-date-option fv-delivery-date-option--calendar"></label>')
+                .attr({
+                    'data-action': 'calendar',
+                    'aria-pressed': 'false',
+                    'aria-label': 'Takvimden tarih seç'
+                })
+                .append($calendarPicker)
+                .append(
+                    '<span class="fv-delivery-date-option-icon" aria-hidden="true">' +
+                    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+                    '<rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.5"/>' +
+                    '<path d="M8 3V7M16 3V7M3 10H21" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
+                    '</svg></span>'
+                )
+                .append($('<span class="fv-delivery-date-option-label"></span>').text('Takvim'));
+
+            $calendarOption.on('click', function () {
+                openCalendarPicker();
+            });
+
+            $options.append($calendarOption);
+
+            $calendarPicker.on('change', function () {
                 var value = this.value;
                 if (!value) {
-                    $field.val('');
                     return;
                 }
                 var parts = value.split('-');
                 if (parts.length !== 3) {
                     return;
                 }
-                $field.val(parts[2] + '.' + parts[1] + '.' + parts[0]);
+                var selectedDate = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+                var matchedPreset = null;
+
+                presets.forEach(function (preset) {
+                    var presetDate = getPresetDate(preset.offset);
+                    if (presetDate.getTime() === selectedDate.getTime()) {
+                        matchedPreset = $options.find('.fv-delivery-date-option[data-offset="' + preset.offset + '"]');
+                    }
+                });
+
+                if (matchedPreset && matchedPreset.length) {
+                    applyDate(selectedDate, matchedPreset);
+                    return;
+                }
+
+                applyDate(selectedDate, $calendarOption);
             });
+
+            var existingDate = self.parseDeliveryDateValue($field.val());
+            if (existingDate) {
+                var existingIso = self.formatDeliveryIsoDate(existingDate);
+                $calendarPicker.val(existingIso);
+                var matched = null;
+                presets.forEach(function (preset) {
+                    if (getPresetDate(preset.offset).getTime() === existingDate.getTime()) {
+                        matched = $options.find('.fv-delivery-date-option[data-offset="' + preset.offset + '"]');
+                    }
+                });
+                if (matched && matched.length) {
+                    setActiveOption(matched);
+                } else {
+                    setActiveOption($calendarOption);
+                }
+            } else {
+                applyDate(today, $options.find('.fv-delivery-date-option[data-offset="0"]'));
+            }
         },
 
         setupDeliveryTimeField: function () {
+            var self = this;
             var $field = $('.product-customization-field[data-field-name="Teslimat Saati"] [data-selector="customization-form-field"]');
             if (!$field.length || $field.data('fv-time-init')) {
                 return;
             }
             $field.data('fv-time-init', true);
 
+            var $fieldWrap = $field.closest('.product-customization-field');
             var $wrap = $field.parent();
-            $wrap.addClass('fv-custom-time-wrap');
+            var slots = [
+                { label: '10.00 - 16.00', value: '10:00 - 16:00' },
+                { label: '14.00 - 20.00', value: '14:00 - 20:00' }
+            ];
+
+            $fieldWrap.addClass('fv-delivery-time-field');
+            $wrap.addClass('fv-delivery-time-wrap');
+            $wrap.find('.fv-delivery-time-ui').remove();
 
             $field
-                .addClass('fv-customization-time')
+                .addClass('fv-delivery-native-field')
                 .attr({
                     type: 'text',
                     readonly: true,
                     autocomplete: 'off',
-                    placeholder: 'SS:DD'
+                    tabindex: '-1',
+                    'aria-hidden': 'true'
                 });
 
-            var $picker = $('<input type="time" class="fv-customization-time-picker" step="60" tabindex="-1" aria-hidden="true">');
-            $wrap.append($picker);
+            var $ui = $('<div class="fv-delivery-time-ui" role="group" aria-label="Teslimat saati seçimi"></div>');
+            var $slots = $('<div class="fv-delivery-time-slots"></div>');
+            $ui.append($slots);
+            $wrap.append($ui);
 
-            var openPicker = function () {
-                if ($picker[0].showPicker) {
-                    $picker[0].showPicker();
-                } else {
-                    $picker.trigger('focus').trigger('click');
-                }
+            var setActiveSlot = function ($slot) {
+                $slots.find('.fv-delivery-time-slot').removeClass('is-selected').attr('aria-pressed', 'false');
+                $slot.addClass('is-selected').attr('aria-pressed', 'true');
             };
 
-            $field.on('click focus', function (event) {
-                event.preventDefault();
-                openPicker();
+            var applySlot = function (slot, $slotButton) {
+                $field.val(slot.value).trigger('change');
+                setActiveSlot($slotButton);
+                self.notifyCustomizationChange();
+            };
+
+            slots.forEach(function (slot) {
+                var $slot = $('<button type="button" class="fv-delivery-time-slot"></button>')
+                    .attr({
+                        'data-value': slot.value,
+                        'aria-pressed': 'false'
+                    })
+                    .text(slot.label);
+
+                $slot.on('click', function (event) {
+                    event.preventDefault();
+                    applySlot(slot, $slot);
+                });
+
+                $slots.append($slot);
             });
 
-            $picker.on('change', function () {
-                var value = $.trim(this.value || '');
-                $field.val(value).trigger('change');
-            });
+            var currentValue = $.trim($field.val() || '');
+            if (currentValue) {
+                var $matched = $slots.find('.fv-delivery-time-slot').filter(function () {
+                    return $.trim($(this).attr('data-value')) === currentValue || $.trim($(this).text()) === currentValue;
+                }).first();
+                if ($matched.length) {
+                    setActiveSlot($matched);
+                }
+            }
         },
 
         allButtonAddSpan: function() {

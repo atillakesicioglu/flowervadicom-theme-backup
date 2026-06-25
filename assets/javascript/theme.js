@@ -9,6 +9,7 @@
 			IdeaTheme.navigationMenu.init();
 			IdeaTheme.cart.init();
             IdeaTheme.shippingRegionFees.init();
+            IdeaTheme.cartLinkedItems.init();
             IdeaTheme.addonProducts.init();
             IdeaTheme.checkoutAutoFill.init();
 			this.eventListener();
@@ -41,6 +42,9 @@
             this.initSlider('.featured-products .products-content');
             if (IdeaApp.helpers.matchMedia('(min-width: 992px)')) {
                 this.showcaseImageSlider('.showcase');
+            }
+            if (IdeaTheme.checkoutAutoFill && typeof IdeaTheme.checkoutAutoFill.bootstrapStep2Fill === 'function') {
+                IdeaTheme.checkoutAutoFill.bootstrapStep2Fill();
             }
 		},
 
@@ -786,8 +790,10 @@
 
         shippingRegionFees: {
             fieldName: 'Gönderim Bölgesi',
-            regions: {
-                'PENDİK (+ 550.00TL)': 789
+            sideLabels: {
+                avrupa: 'İstanbul Avrupa',
+                anadolu: 'İstanbul Anadolu',
+                kocaeli: 'Kocaeli'
             },
 
             init: function () {
@@ -796,40 +802,628 @@
                 }
             },
 
+            getConfig: function () {
+                return window.fvShippingRegions || {
+                    active: false,
+                    tiers: {}
+                };
+            },
+
+            parseNeighborhoodsJson: function () {
+                if (window.fvShippingNeighborhoodsList) {
+                    return window.fvShippingNeighborhoodsList;
+                }
+                return window.FV_SHIPPING_NEIGHBORHOODS || [];
+            },
+
+            mergeNeighborhoods: function () {
+                var items = this.parseNeighborhoodsJson();
+                var map = {};
+                var index;
+                var item;
+                var key;
+
+                for (index = 0; index < items.length; index++) {
+                    item = items[index];
+                    if (!item || !item.label) {
+                        continue;
+                    }
+                    key = this.normalizeLabel(item.label);
+                    map[key] = item;
+                }
+
+                return map;
+            },
+
+            normalizeLabel: function (label) {
+                return $.trim(label || '').toLocaleLowerCase('tr');
+            },
+
             getSelectedRegion: function () {
                 var $field = $('.product-customization-field[data-field-name="' + this.fieldName + '"] [data-selector="customization-form-field"]');
-                if (!$field.length) {
-                    return '';
+                var value = '';
+
+                if ($field.length) {
+                    value = $.trim($field.val() || '');
                 }
-                return $.trim($field.val() || '');
+
+                if (!value) {
+                    value = $.trim($('.fv-shipping-region-value').attr('title') || $('.fv-shipping-region-value').text() || '');
+                }
+
+                return value;
+            },
+
+            findNeighborhood: function (label) {
+                var map = this.mergeNeighborhoods();
+                return map[this.normalizeLabel(label)] || null;
             },
 
             getShippingProductId: function () {
-                var region = this.getSelectedRegion();
-                if (!region) {
+                var config = this.getConfig();
+                var item = this.findNeighborhood(this.getSelectedRegion());
+                var tiers = config.tiers || {};
+                var distance;
+                var productId;
+
+                if (!config.active || !item || item.active === false) {
                     return null;
                 }
-                return this.regions[region] || null;
+
+                if (item.productId) {
+                    productId = parseInt(item.productId, 10);
+                    if (productId) {
+                        return productId;
+                    }
+                }
+
+                distance = $.trim(item.distance || 'orta').toLowerCase();
+                productId = parseInt(tiers[distance], 10);
+                return productId || null;
+            }
+        },
+
+        cartLinkedItems: {
+            storageKey: 'fvCartItemLinks',
+            pendingMainCartItemId: '',
+            isCascadeDeleting: false,
+            cartObserver: null,
+
+            init: function () {
+                var self = this;
+
+                this.cleanupLinks();
+                this.syncLinksFromCart();
+                this.applyCartPageUI();
+                this.observeCartDom();
+                this.bindGuards();
+                this.bindAjaxRefresh();
+
+                window.setTimeout(function () {
+                    self.syncLinksFromCart();
+                    self.applyCartPageUI();
+                }, 300);
+            },
+
+            bindGuards: function () {
+                var self = this;
+
+                $(document).on('click.fvCartShipping', '[data-selector="increase-qty"], [data-selector="decrease-qty"], [data-selector="cart-increase-qty"], [data-selector="cart-decrease-qty"]', function (event) {
+                    var $qty = $(this).closest('[data-selector="qty-wrapper"], [data-selector="cart-qty-wrapper"]').find('[data-selector="qty"], [data-selector="cart-qty"]');
+
+                    if ($qty.length && self.isShippingProduct($qty.attr('data-product-id'))) {
+                        event.preventDefault();
+                        event.stopImmediatePropagation();
+                        return false;
+                    }
+                });
+
+                $(document).on('click.fvCartShipping', '[data-selector="delete-cart-item"], [data-selector="cart-item-delete"]', function (event) {
+                    if (self.blockShippingDelete($(this), event)) {
+                        return false;
+                    }
+
+                    if (self.handleMainDelete($(this), event)) {
+                        return false;
+                    }
+                });
+            },
+
+            bindAjaxRefresh: function () {
+                var self = this;
+
+                $(document).ajaxComplete(function (event, xhr, settings) {
+                    var url = (settings && settings.url) ? String(settings.url) : '';
+
+                    if (url.indexOf('sepet') === -1 && url.indexOf('cart') === -1) {
+                        return;
+                    }
+
+                    window.setTimeout(function () {
+                        self.syncLinksFromCart();
+                        self.applyCartPageUI();
+                    }, 100);
+                });
+            },
+
+            blockShippingDelete: function ($button, event) {
+                var productId = $button.attr('data-product-id');
+                var cartItemId = $button.attr('data-id');
+                var item;
+
+                if (productId && this.isShippingProduct(productId)) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    return true;
+                }
+
+                if (!productId && cartItemId && IdeaCart && IdeaCart.items) {
+                    item = this.getCartItemById(cartItemId);
+                    if (item && this.isShippingProduct(item.product.id)) {
+                        event.preventDefault();
+                        event.stopImmediatePropagation();
+                        return true;
+                    }
+                }
+
+                return false;
+            },
+
+            handleMainDelete: function ($button, event) {
+                var self = this;
+                var cartItemId = String($button.attr('data-id') || '');
+                var children;
+
+                if (!cartItemId || this.isCascadeDeleting) {
+                    return false;
+                }
+
+                this.syncLinksFromCart();
+                children = this.getChildren(cartItemId);
+
+                if (!children.length) {
+                    return false;
+                }
+
+                event.preventDefault();
+                event.stopImmediatePropagation();
+
+                this.deleteLinkedChildren(cartItemId, function () {
+                    IdeaCart.deleteItem($button, cartItemId);
+                });
+
+                return true;
+            },
+
+            getCartItemById: function (cartItemId) {
+                if (!IdeaCart || !IdeaCart.items) {
+                    return null;
+                }
+
+                return IdeaCart.items.filter(function (item) {
+                    return String(item.id) === String(cartItemId);
+                })[0] || null;
+            },
+
+            getShippingProductIds: function () {
+                var config = window.fvCartShippingConfig || {};
+                var tiers = (window.fvShippingRegions || {}).tiers || {};
+                var ids = config.tierIds || [tiers.yakin, tiers.orta, tiers.uzak, '803', '804', '805'];
+                var map = {};
+                var index;
+
+                for (index = 0; index < ids.length; index++) {
+                    ids[index] = String(ids[index] || '').trim();
+                    if (ids[index]) {
+                        map[ids[index]] = true;
+                    }
+                }
+
+                return map;
+            },
+
+            isShippingProduct: function (productId) {
+                return !!this.getShippingProductIds()[String(productId)];
+            },
+
+            getLinks: function () {
+                try {
+                    return JSON.parse(sessionStorage.getItem(this.storageKey) || '{}') || {};
+                } catch (error) {
+                    return {};
+                }
+            },
+
+            saveLinks: function (links) {
+                sessionStorage.setItem(this.storageKey, JSON.stringify(links || {}));
+            },
+
+            setPendingMainCartItemId: function (cartItemId) {
+                this.pendingMainCartItemId = String(cartItemId || '');
+            },
+
+            clearPendingMainCartItemId: function () {
+                this.pendingMainCartItemId = '';
+            },
+
+            linkChainedItem: function (item) {
+                var links;
+                var parentId = this.pendingMainCartItemId;
+                var childId;
+                var productId;
+
+                if (!parentId || !item) {
+                    return;
+                }
+
+                childId = String(item.id || (item.cartItem && item.cartItem.id) || '');
+                productId = String(item.product && item.product.id ? item.product.id : '');
+
+                if (!childId || !this.isShippingProduct(productId)) {
+                    return;
+                }
+
+                links = this.getLinks();
+                if (!links[parentId]) {
+                    links[parentId] = [];
+                }
+                if (links[parentId].indexOf(childId) === -1) {
+                    links[parentId].push(childId);
+                }
+                this.saveLinks(links);
+            },
+
+            syncLinksFromCart: function (preferredMainCartItemId) {
+                var self = this;
+                var links = this.getLinks();
+                var linkedChildIds = {};
+                var parentId;
+                var mains = [];
+                var shippings = [];
+                var shippingIndex;
+                var unlinkedShippingId;
+
+                if (!IdeaCart || !IdeaCart.items) {
+                    return;
+                }
+
+                for (parentId in links) {
+                    if (!Object.prototype.hasOwnProperty.call(links, parentId)) {
+                        continue;
+                    }
+                    (links[parentId] || []).forEach(function (childId) {
+                        linkedChildIds[childId] = true;
+                    });
+                }
+
+                IdeaCart.items.forEach(function (item) {
+                    if (self.isShippingProduct(item.product.id)) {
+                        shippings.push(String(item.id));
+                        return;
+                    }
+                    mains.push(String(item.id));
+                });
+
+                if (preferredMainCartItemId && !links[String(preferredMainCartItemId)]) {
+                    unlinkedShippingId = shippings.filter(function (shippingId) {
+                        return !linkedChildIds[shippingId];
+                    })[0];
+                    if (unlinkedShippingId) {
+                        links[String(preferredMainCartItemId)] = [unlinkedShippingId];
+                        linkedChildIds[unlinkedShippingId] = true;
+                    }
+                }
+
+                shippingIndex = 0;
+                mains.forEach(function (mainId) {
+                    if (links[mainId] && links[mainId].length) {
+                        return;
+                    }
+                    while (shippingIndex < shippings.length && linkedChildIds[shippings[shippingIndex]]) {
+                        shippingIndex += 1;
+                    }
+                    if (shippingIndex < shippings.length) {
+                        links[mainId] = [shippings[shippingIndex]];
+                        linkedChildIds[shippings[shippingIndex]] = true;
+                        shippingIndex += 1;
+                    }
+                });
+
+                this.saveLinks(links);
+            },
+
+            getChildren: function (parentCartItemId) {
+                var links = this.getLinks();
+                return (links[String(parentCartItemId)] || []).slice();
+            },
+
+            removeParent: function (parentCartItemId) {
+                var links = this.getLinks();
+                delete links[String(parentCartItemId)];
+                this.saveLinks(links);
+            },
+
+            cleanupLinks: function () {
+                var self = this;
+                var links = this.getLinks();
+                var parentId;
+                var children;
+                var validChildren;
+                var changed = false;
+
+                if (!IdeaCart || !IdeaCart.items) {
+                    return;
+                }
+
+                for (parentId in links) {
+                    if (!Object.prototype.hasOwnProperty.call(links, parentId)) {
+                        continue;
+                    }
+                    children = links[parentId] || [];
+                    validChildren = children.filter(function (childId) {
+                        return IdeaCart.items.some(function (item) {
+                            return String(item.id) === String(childId);
+                        });
+                    });
+                    if (!IdeaCart.items.some(function (item) {
+                        return String(item.id) === String(parentId);
+                    })) {
+                        delete links[parentId];
+                        changed = true;
+                    } else if (validChildren.length !== children.length) {
+                        if (validChildren.length) {
+                            links[parentId] = validChildren;
+                        } else {
+                            delete links[parentId];
+                        }
+                        changed = true;
+                    }
+                }
+
+                if (changed) {
+                    this.saveLinks(links);
+                }
+            },
+
+            isCartPage: function () {
+                return $('body').hasClass('current-page-cart') ||
+                    window.location.pathname.indexOf('/sepet') !== -1;
+            },
+
+            removeCartRowFromDom: function (cartItemId) {
+                var $row = this.findCartRowByItemId(cartItemId);
+
+                if ($row.length) {
+                    $row.remove();
+                }
+            },
+
+            refreshCartPageAfterDelete: function () {
+                if (!IdeaCart) {
+                    return;
+                }
+
+                $('[data-selector="cart-item-count"]').html(IdeaCart.itemCount);
+                $('[data-selector="cart-total-price"]').html(IdeaApp.helpers.formatMoney(IdeaCart.totalPrice) + ' ' + mainCurrency);
+
+                if (this.isCartPage() && $('#cart-items').length && (!IdeaCart.items || !IdeaCart.items.length)) {
+                    window.location.reload();
+                }
+            },
+
+            findCartRowByItemId: function (cartItemId, productId) {
+                var $row;
+                var selectors = [
+                    '#cart-items [data-selector="qty"][data-id="' + cartItemId + '"]',
+                    '#cart-items [data-selector="cart-qty"][data-id="' + cartItemId + '"]',
+                    '#cart-items [data-selector="delete-cart-item"][data-id="' + cartItemId + '"]',
+                    '#cart-items [data-selector="cart-item-delete"][data-id="' + cartItemId + '"]'
+                ];
+                var index;
+
+                for (index = 0; index < selectors.length; index++) {
+                    $row = $(selectors[index]).closest('.cart-item');
+                    if ($row.length) {
+                        return $row;
+                    }
+                }
+
+                if (productId) {
+                    return $('#cart-items .cart-item').filter(function () {
+                        var $item = $(this);
+                        return $item.find('[data-product-id="' + productId + '"]').length ||
+                            $item.find('[data-selector="qty"][data-product-id="' + productId + '"]').length ||
+                            $item.find('[data-selector="cart-qty"][data-product-id="' + productId + '"]').length;
+                    }).first();
+                }
+
+                return $();
+            },
+
+            observeCartDom: function () {
+                var self = this;
+                var target = document.getElementById('cart-items');
+                var timer;
+
+                if (!target || this.cartObserver) {
+                    return;
+                }
+
+                this.cartObserver = new MutationObserver(function () {
+                    clearTimeout(timer);
+                    timer = window.setTimeout(function () {
+                        self.applyCartPageUI();
+                    }, 50);
+                });
+
+                this.cartObserver.observe(target, {
+                    childList: true,
+                    subtree: true
+                });
+            },
+
+            applyCartPageUI: function () {
+                var self = this;
+
+                if (!$('#cart-items').length || !IdeaCart || !IdeaCart.items) {
+                    return;
+                }
+
+                $('#cart-items .cart-item')
+                    .removeClass('fv-cart-shipping-item')
+                    .removeAttr('data-fv-shipping-item');
+
+                IdeaCart.items.forEach(function (item) {
+                    var $row;
+
+                    if (!self.isShippingProduct(item.product.id)) {
+                        return;
+                    }
+
+                    $row = self.findCartRowByItemId(item.id, item.product.id);
+                    if ($row.length) {
+                        $row
+                            .addClass('fv-cart-shipping-item')
+                            .attr('data-fv-shipping-item', '1')
+                            .attr('data-fv-product-id', item.product.id);
+                    }
+                });
+            },
+
+            deleteCartItemsById: function (cartItemIds, callback) {
+                var ids = (cartItemIds || []).slice();
+                var self = this;
+                var savedPreRemove = IdeaCart.listeners.preRemove;
+                var savedPostRemove = IdeaCart.listeners.postRemove;
+
+                if (!ids.length) {
+                    if (callback) {
+                        callback();
+                    }
+                    return;
+                }
+
+                self.isCascadeDeleting = true;
+
+                var restoreListeners = function () {
+                    IdeaCart.listeners.preRemove = savedPreRemove;
+                    IdeaCart.listeners.postRemove = savedPostRemove;
+                };
+
+                var removeNext = function () {
+                    var cartItemId;
+                    var $button;
+
+                    if (!ids.length) {
+                        restoreListeners();
+                        self.isCascadeDeleting = false;
+                        self.refreshCartPageAfterDelete();
+                        if (callback) {
+                            callback();
+                        }
+                        return;
+                    }
+
+                    cartItemId = ids.shift();
+                    $button = $('[data-selector="delete-cart-item"][data-id="' + cartItemId + '"], [data-selector="cart-item-delete"][data-id="' + cartItemId + '"]').first();
+
+                    if (!$button.length) {
+                        self.removeCartRowFromDom(cartItemId);
+                        removeNext();
+                        return;
+                    }
+
+                    IdeaCart.listeners.preRemove = function (element) {
+                        element.removeClass('btn-loading');
+                    };
+
+                    IdeaCart.listeners.postRemove = function (element, response) {
+                        element.removeClass('btn-loading');
+
+                        if (response && response.success) {
+                            self.removeCartRowFromDom(cartItemId);
+                        }
+
+                        removeNext();
+                    };
+
+                    IdeaCart.deleteItem($button, cartItemId);
+                };
+
+                removeNext();
+            },
+
+            deleteLinkedChildren: function (parentCartItemId, callback) {
+                var children = this.getChildren(parentCartItemId);
+                var self = this;
+
+                if (!children.length) {
+                    this.removeParent(parentCartItemId);
+                    if (callback) {
+                        callback();
+                    }
+                    return;
+                }
+
+                this.deleteCartItemsById(children, function () {
+                    self.removeParent(parentCartItemId);
+                    if (callback) {
+                        callback();
+                    }
+                });
             }
         },
 
         checkoutAutoFill: {
             storageKey: 'fvCheckoutCustomization',
+            pendingStep2FillKey: 'fvCheckoutPendingStep2Fill',
             fixedEmail: 'info@flowervadi.com',
             countryId: '1',
             cityId: '1',
             checkoutClickBound: false,
             isProcessing: false,
+            step2BaseFieldsFilled: false,
+            step2FillTimer: null,
+            step2ShippingSelectsApplied: false,
+            step2BillingApplied: false,
 
             init: function () {
                 var self = this;
 
+                this.isProcessing = false;
+                this.step2BaseFieldsFilled = false;
+
                 if (this.isCartPage()) {
                     this.bindCartCheckout();
                     window.setTimeout(function () {
-                        self.saveFromCart();
+                        self.collectCustomizationData(true);
                     }, 300);
                 }
+            },
+
+            isStep2Page: function () {
+                if (window.location.pathname.indexOf('/order/step2') !== -1) {
+                    return true;
+                }
+
+                if (typeof route !== 'undefined' && route.group === 'order' && route.name === 'step2') {
+                    return true;
+                }
+
+                return $('#step2Form').length > 0;
+            },
+
+            bootstrapStep2Fill: function () {
+                if (!this.isStep2Page()) {
+                    return;
+                }
+
+                this.hideOverlay();
+                this.isProcessing = false;
+                this.step2BaseFieldsFilled = false;
+                this.step2ShippingSelectsApplied = false;
+                this.step2BillingApplied = false;
+                this.scheduleStep2FillAttempts();
             },
 
             isCartPage: function () {
@@ -855,16 +1449,20 @@
                     }
 
                     self.saveFromCart();
-                    var data = self.getStoredData();
+                    var data = self.collectCustomizationData(true);
 
                     if (!self.hasRequiredData(data)) {
+                        var fallbackHref = $(link).attr('data-fv-checkout-href') || self.getStep2Url();
+                        if (fallbackHref && fallbackHref.indexOf('javascript:') !== 0) {
+                            window.location.href = fallbackHref;
+                        }
                         return;
                     }
 
                     event.preventDefault();
                     event.stopPropagation();
                     event.stopImmediatePropagation();
-                    self.skipStep2FromCart(data);
+                    self.goToStep2FromCart(data);
                 };
 
                 document.addEventListener('click', handleCheckout, true);
@@ -924,32 +1522,487 @@
                 return formData;
             },
 
-            applyCustomizationToFormData: function (formData, data) {
-                var name = this.splitName(this.getFieldValue(data, 'Alıcı Adı Soyadı'));
-                var district = this.parseDistrict(this.getFieldValue(data, 'Gönderim Bölgesi'));
-                var phone = this.getCheckoutPhone(data);
-                var values = {
-                    email: this.fixedEmail,
+            getStep2FieldValues: function (data) {
+                var recipientName = this.splitName(this.getFieldValue(data, 'Alıcı Adı Soyadı'));
+                var senderName = this.splitName(this.getFieldValue(data, 'Gönderici Adı Soyadı'));
+
+                return {
+                    firstname: recipientName.firstname,
+                    surname: recipientName.surname,
                     country: this.countryId,
                     location: this.cityId,
-                    subLocation: district,
-                    phoneNumber: phone,
-                    mobilePhoneNumber: phone,
-                    billingPhoneNumber: phone,
-                    billingMobilePhoneNumber: phone,
+                    subLocation: this.parseDistrict(this.getFieldValue(data, 'Gönderim Bölgesi')),
                     address: this.getFieldValue(data, 'Alıcı Adresi'),
-                    firstname: name.firstname,
-                    surname: name.surname,
-                    invoiceType: 'individual'
+                    phoneNumber: '',
+                    mobilePhoneNumber: this.formatPhoneForCheckout(
+                        this.getFieldValue(data, 'Alıcı Telefon Numarası')
+                    ),
+                    invoiceType: 'individual',
+                    differentBillingAddress: true,
+                    billingFirstname: senderName.firstname,
+                    billingSurname: senderName.surname,
+                    billingCountry: this.countryId,
+                    billingLocation: '',
+                    billingSubLocation: '',
+                    billingPhoneNumber: '',
+                    billingMobilePhoneNumber: this.formatPhoneForCheckout(
+                        this.getFieldValue(data, 'Gönderici Telefon Numarası')
+                    ),
+                    billingAddress: ''
                 };
+            },
+
+            applyCustomizationToFormData: function (formData, data) {
+                var values = this.getStep2FieldValues(data);
                 var key;
 
                 for (key in values) {
-                    if (Object.prototype.hasOwnProperty.call(values, key)) {
-                        formData.delete(key);
-                        formData.append(key, values[key]);
+                    if (!Object.prototype.hasOwnProperty.call(values, key)) {
+                        continue;
                     }
+
+                    if (key === 'differentBillingAddress') {
+                        if (values[key]) {
+                            formData.delete(key);
+                            formData.append(key, 'on');
+                        }
+                        continue;
+                    }
+
+                    formData.delete(key);
+                    formData.append(key, values[key]);
                 }
+            },
+
+            step2ValuesStorageKey: 'fvCheckoutStep2Values',
+
+            buildStep2InlineScript: function () {
+                return '(function($,w){' +
+                    'if(!$)return;' +
+                    'var S={countryDone:0,locChangeFired:0,billing:0};' +
+                    'function fp($f){if($f&&$f.length&&$.trim($f.val()||"")){$f.closest(".custom-placeholder,.selectbox,.select-placeholder").addClass("focused");}}' +
+                    'function ni($f,v){if(!$f||!$f.length)return;var next=$.trim(v==null?"":v),e=$f[0],d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value");if($f.is("textarea")){$f.val(next).trigger("input");fp($f);return;}if(d&&d.set)d.set.call(e,next);else $f.val(next);e.dispatchEvent(new Event("input",{bubbles:true}));$f.trigger("input");fp($f);}' +
+                    'function sv($f,v,fire){if(!$f||!$f.length)return;var next=String(v==null?"":v),e=$f[0],d=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,"value");if(d&&d.set)d.set.call(e,next);else $f.val(next);fp($f);if(fire&&e)e.dispatchEvent(new Event("change",{bubbles:true}));}' +
+                    'function fillSub(v){var $sub=$("#shippingSubLocation,[name=subLocation],#subLocation").first(),next=$.trim(v.subLocation||"");if(!next||!$sub.length)return;var e=$sub[0],d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value");if(d&&d.set)d.set.call(e,next);else $sub.val(next);e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));$sub.trigger("input");fp($sub);}' +
+                    'function bill(v){if(S.billing)return;S.billing=1;var $c=$("#differentBillingAddress,[name=differentBillingAddress]"),$w=$("#billing-address-wrapper");$w.show().css("display","block");$c.closest(".checkbox-custom").addClass("active");if(!$c.is(":checked")&&$c[0])$c[0].click();ni($("#billingFirstname,[name=billingFirstname]").first(),v.billingFirstname);ni($("#billingSurname,[name=billingSurname]").first(),v.billingSurname);sv($("#billingCountry,[name=billingCountry]").first(),v.billingCountry,false);sv($("#billingLocation,[name=billingLocation]").first(),"",false);ni($("#billingSubLocation,[name=billingSubLocation]").first(),"");ni($("#billingPhoneNumber,[name=billingPhoneNumber]").first(),"");ni($("#billingMobilePhoneNumber,[name=billingMobilePhoneNumber]").first(),v.billingMobilePhoneNumber);ni($("#billingAddress,[name=billingAddress]").first(),"");}' +
+                    'function complete(v){var $loc=$("#shippingLocation,[name=location]").first(),$sub=$("#shippingSubLocation,[name=subLocation]").first();return !!($.trim($("#firstname").val())&&$.trim($("#surname").val())&&$.trim($("#address").val())&&$.trim($("#mobilePhoneNumber").val())&&String($loc.val()||"")===String(v.location)&&$.trim($sub.val()));}' +
+                    'function fill(){var raw=sessionStorage.getItem("fvCheckoutStep2Values");if(!raw||!$("#step2Form").length)return;var v=JSON.parse(raw),$c=$("#shippingCountry,[name=country]").first(),$loc=$("#shippingLocation,[name=location]").first();ni($("#firstname,[name=firstname]").first(),v.firstname);ni($("#surname,[name=surname]").first(),v.surname);ni($("#address,[name=address]").first(),v.address);ni($("#phoneNumber,[name=phoneNumber]").first(),"");ni($("#mobilePhoneNumber,[name=mobilePhoneNumber]").first(),v.mobilePhoneNumber);if(!S.countryDone){if(String($c.val())===String(v.country)){S.countryDone=1;fp($c);}else{sv($c,v.country,true);if(String($c.val())===String(v.country))S.countryDone=1;}}if(String($loc.val())!==String(v.location)&&$loc.find("option[value=\'"+v.location+"\']").length){if(!S.locChangeFired){S.locChangeFired=1;sv($loc,v.location,true);}else{sv($loc,v.location,false);}}else if(String($loc.val())===String(v.location)){fp($loc);}if(String($loc.val())===String(v.location)){fillSub(v);}if($("input[name=invoiceType][value=individual]").length&&!$("input[name=invoiceType][value=individual]").is(":checked")){$("input[name=invoiceType][value=individual]").prop("checked",true).trigger("change");}bill(v);}' +
+                    'function boot(){var n=0,t=setInterval(function(){var v=JSON.parse(sessionStorage.getItem("fvCheckoutStep2Values")||"{}");fill();if(complete(v)||++n>30){clearInterval(t);if(complete(v))sessionStorage.removeItem("fvCheckoutPendingStep2Fill");}},400);setTimeout(fill,500);setTimeout(fill,1500);setTimeout(fill,2500);}' +
+                    'function start(){if(!$("#step2Form").length||!$("#shippingLocation option").length){setTimeout(start,200);return;}boot();}' +
+                    'if(document.readyState==="complete"){start();}else{w.addEventListener("load",start);}' +
+                    '})(window.jQuery,window);';
+            },
+
+            renderStep2Page: function (html, step2Url) {
+                var scriptTag = '<script type="text/javascript">' + this.buildStep2InlineScript() + '<\/script>';
+                var injected = html;
+
+                if (injected.indexOf('</body>') !== -1) {
+                    injected = injected.replace('</body>', scriptTag + '</body>');
+                } else {
+                    injected += scriptTag;
+                }
+
+                document.open();
+                document.write(injected);
+                document.close();
+
+                if (window.history && window.history.replaceState) {
+                    window.history.replaceState(null, document.title, step2Url);
+                }
+            },
+
+            goToStep2FromCart: function (data) {
+                var self = this;
+                var step2Url = this.getStep2Url();
+
+                data = data || this.collectCustomizationData(true);
+
+                if (!this.hasRequiredData(data)) {
+                    window.location.href = step2Url;
+                    return;
+                }
+
+                sessionStorage.setItem(this.storageKey, JSON.stringify(this.normalizeData(data)));
+                sessionStorage.setItem(this.step2ValuesStorageKey, JSON.stringify(this.getStep2FieldValues(data)));
+                sessionStorage.setItem(this.pendingStep2FillKey, '1');
+                this.step2ShippingSelectsApplied = false;
+                this.step2BillingApplied = false;
+
+                this.showOverlay('Adres bilgileri hazırlanıyor...', false);
+
+                window.fetch(step2Url, {
+                    method: 'GET',
+                    credentials: 'include'
+                }).then(function (response) {
+                    if (!response.ok) {
+                        throw new Error('step2-fetch-failed');
+                    }
+                    return response.text();
+                }).then(function (html) {
+                    if (!/#step2Form|id=["']step2Form["']/.test(html)) {
+                        throw new Error('step2-form-missing');
+                    }
+
+                    self.hideOverlay();
+                    self.renderStep2Page(html, step2Url);
+                }).catch(function () {
+                    self.hideOverlay();
+                    window.location.href = step2Url;
+                });
+            },
+
+            setInputValue: function ($field, value) {
+                var element;
+                var nativeSetter;
+
+                if (!$field || !$field.length) {
+                    return;
+                }
+
+                if ($field.is('textarea')) {
+                    $field.val(value || '').trigger('input').trigger('keyup').trigger('change');
+                    this.focusFieldWrapper($field);
+                    return;
+                }
+
+                element = $field[0];
+                value = value || '';
+
+                nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+
+                if (nativeSetter && nativeSetter.set) {
+                    nativeSetter.set.call(element, value);
+                } else {
+                    $field.val(value);
+                }
+
+                $field.trigger('input').trigger('keyup');
+                this.focusFieldWrapper($field);
+            },
+
+            setInputValueIfChanged: function ($field, value) {
+                if (!$field || !$field.length) {
+                    return;
+                }
+
+                if ($.trim($field.val() || '') === $.trim(value || '')) {
+                    this.focusFieldWrapper($field);
+                    return;
+                }
+
+                this.setInputValue($field, value);
+            },
+
+            focusFieldWrapper: function ($field) {
+                if (!$field || !$field.length) {
+                    return;
+                }
+
+                if ($.trim($field.val() || '')) {
+                    $field.closest('.custom-placeholder, .selectbox, .select-placeholder').addClass('focused');
+                }
+            },
+
+            openDifferentBillingAddress: function ($form) {
+                var $checkbox = $form.find('#differentBillingAddress, [name="differentBillingAddress"]');
+                var $wrapper = $form.find('#billing-address-wrapper');
+
+                if (!$checkbox.length) {
+                    return;
+                }
+
+                $wrapper.show().css('display', 'block');
+                $checkbox.closest('.checkbox-custom').addClass('active');
+
+                if (!$checkbox.is(':checked') && $checkbox[0]) {
+                    $checkbox[0].click();
+                } else if (!$checkbox.is(':checked')) {
+                    $checkbox.prop('checked', true).trigger('click').trigger('change');
+                }
+            },
+
+            setSelectValueSilent: function ($field, value) {
+                var element;
+                var nativeSetter;
+
+                if (!$field || !$field.length) {
+                    return false;
+                }
+
+                element = $field[0];
+                value = String(value || '');
+
+                nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value');
+
+                if (nativeSetter && nativeSetter.set) {
+                    nativeSetter.set.call(element, value);
+                } else {
+                    $field.val(value);
+                }
+
+                this.focusFieldWrapper($field);
+
+                return String($field.val() || '') === value;
+            },
+
+            setSelectValueIfNeeded: function ($field, value, triggerChange) {
+                if (!$field || !$field.length) {
+                    return false;
+                }
+
+                value = String(value || '');
+
+                if (String($field.val() || '') === value) {
+                    this.focusFieldWrapper($field);
+                    return true;
+                }
+
+                return this.setSelectValue($field, value, triggerChange);
+            },
+
+            applyStep2ShippingSelects: function ($form, values) {
+                var $country;
+                var $location;
+                var locationReady;
+
+                if (this.step2ShippingSelectsApplied) {
+                    return;
+                }
+
+                $country = $form.find('#shippingCountry, [name="country"]').first();
+                $location = $form.find('#shippingLocation, [name="location"]').first();
+
+                if (String($country.val() || '') !== String(values.country)) {
+                    this.setSelectValueIfNeeded($country, values.country, true);
+                } else {
+                    this.focusFieldWrapper($country);
+                }
+
+                if (!$location.length || !$location.find('option[value="' + values.location + '"]').length) {
+                    return;
+                }
+
+                locationReady = String($location.val() || '') === String(values.location);
+
+                if (!locationReady) {
+                    this.setSelectValueIfNeeded($location, values.location, true);
+                    locationReady = String($location.val() || '') === String(values.location);
+                } else {
+                    this.focusFieldWrapper($location);
+                }
+
+                if (locationReady) {
+                    this.step2ShippingSelectsApplied = true;
+                }
+            },
+
+            applyStep2SubLocation: function ($form, values) {
+                var $location = $form.find('#shippingLocation, [name="location"]').first();
+                var $subLocation = $form.find('#shippingSubLocation, [name="subLocation"]').first();
+
+                if (!$subLocation.length || !values.subLocation) {
+                    return;
+                }
+
+                if (String($location.val() || '') !== String(values.location)) {
+                    return;
+                }
+
+                if ($subLocation.is('select')) {
+                    this.setSelectValueByText($subLocation, values.subLocation);
+                    return;
+                }
+
+                if ($.trim($subLocation.val() || '') !== $.trim(values.subLocation)) {
+                    this.setInputValue($subLocation, values.subLocation);
+                } else {
+                    this.focusFieldWrapper($subLocation);
+                }
+            },
+
+            applyStep2BillingFields: function ($form, values) {
+                var $billingCountry;
+                var $billingLocation;
+
+                if (this.step2BillingApplied || !values.differentBillingAddress) {
+                    return;
+                }
+
+                this.openDifferentBillingAddress($form);
+                this.setInputValueIfChanged($form.find('#billingFirstname, [name="billingFirstname"]').first(), values.billingFirstname);
+                this.setInputValueIfChanged($form.find('#billingSurname, [name="billingSurname"]').first(), values.billingSurname);
+                $billingCountry = $form.find('#billingCountry, [name="billingCountry"]').first();
+                $billingLocation = $form.find('#billingLocation, [name="billingLocation"]').first();
+                this.setSelectValueSilent($billingCountry, values.billingCountry);
+                this.setSelectValueSilent($billingLocation, values.billingLocation || '');
+                this.setInputValueIfChanged($form.find('#billingSubLocation, [name="billingSubLocation"]').first(), values.billingSubLocation || '');
+                this.setInputValueIfChanged($form.find('#billingPhoneNumber, [name="billingPhoneNumber"]').first(), '');
+                this.setInputValueIfChanged($form.find('#billingMobilePhoneNumber, [name="billingMobilePhoneNumber"]').first(), values.billingMobilePhoneNumber);
+                this.setInputValueIfChanged($form.find('#billingAddress, [name="billingAddress"]').first(), values.billingAddress || '');
+                this.step2BillingApplied = true;
+            },
+
+            applyStep2FieldValues: function ($form, values) {
+                this.setInputValueIfChanged($form.find('#firstname, [name="firstname"]').first(), values.firstname);
+                this.setInputValueIfChanged($form.find('#surname, [name="surname"]').first(), values.surname);
+                this.setInputValueIfChanged($form.find('#address, [name="address"]').first(), values.address);
+                this.setInputValueIfChanged($form.find('#phoneNumber, [name="phoneNumber"]').first(), '');
+                this.setInputValueIfChanged($form.find('#mobilePhoneNumber, [name="mobilePhoneNumber"]').first(), values.mobilePhoneNumber);
+                this.applyStep2ShippingSelects($form, values);
+                this.applyStep2SubLocation($form, values);
+
+                if ($form.find('input[name="invoiceType"][value="individual"]').length &&
+                    !$form.find('input[name="invoiceType"][value="individual"]').is(':checked')) {
+                    $form.find('input[name="invoiceType"][value="individual"]')
+                        .prop('checked', true)
+                        .trigger('change');
+                }
+
+                this.applyStep2BillingFields($form, values);
+            },
+
+            isStep2FormFilled: function ($form) {
+                var $location = $form.find('#shippingLocation, [name="location"]').first();
+                var $subLocation = $form.find('#shippingSubLocation, [name="subLocation"]').first();
+
+                return !!(
+                    $.trim($form.find('#firstname, [name="firstname"]').first().val() || '') &&
+                    $.trim($form.find('#surname, [name="surname"]').first().val() || '') &&
+                    $.trim($form.find('#address, [name="address"]').first().val() || '') &&
+                    $.trim($form.find('#mobilePhoneNumber, [name="mobilePhoneNumber"]').first().val() || '') &&
+                    $.trim($location.val() || '') &&
+                    $.trim($subLocation.val() || '')
+                );
+            },
+
+            triggerSelectChange: function ($field) {
+                if (!$field || !$field.length) {
+                    return;
+                }
+
+                $field.trigger('change');
+
+                if ($field[0]) {
+                    $field[0].dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if ($field.hasClass('select2-hidden-accessible')) {
+                    $field.trigger('change.select2');
+                }
+            },
+
+            setSelectValue: function ($field, value, triggerChange) {
+                var element;
+                var nativeSetter;
+
+                if (!$field || !$field.length) {
+                    return false;
+                }
+
+                element = $field[0];
+                value = String(value || '');
+
+                nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value');
+
+                if (nativeSetter && nativeSetter.set) {
+                    nativeSetter.set.call(element, value);
+                } else {
+                    $field.val(value);
+                }
+
+                if (triggerChange) {
+                    this.triggerSelectChange($field);
+                }
+
+                this.focusFieldWrapper($field);
+
+                return String($field.val() || '') === value;
+            },
+
+            setSelectValueByText: function ($field, text) {
+                var normalizedText;
+                var matched = false;
+
+                if (!$field || !$field.length || !text) {
+                    return false;
+                }
+
+                normalizedText = $.trim(text).toLocaleLowerCase('tr');
+
+                $field.find('option').each(function () {
+                    var $option = $(this);
+                    var optionText = $.trim($option.text()).toLocaleLowerCase('tr');
+                    var optionValue = $.trim(String($option.val() || '')).toLocaleLowerCase('tr');
+
+                    if (
+                        optionText === normalizedText ||
+                        optionValue === normalizedText ||
+                        (normalizedText.length >= 3 && (
+                            optionText.indexOf(normalizedText) !== -1 ||
+                            normalizedText.indexOf(optionText) !== -1
+                        ))
+                    ) {
+                        $field.val($option.val());
+                        matched = true;
+                        return false;
+                    }
+                });
+
+                if (matched) {
+                    this.triggerSelectChange($field);
+                }
+
+                return matched;
+            },
+
+            fillStep2Form: function () {
+                var data = this.collectCustomizationData(true);
+                var $form = $('#step2Form');
+                var values;
+                var filled = false;
+
+                if (!$form.length || !this.hasRequiredData(data)) {
+                    return false;
+                }
+
+                values = this.getStep2FieldValues(data);
+                this.applyStep2FieldValues($form, values);
+                this.step2BaseFieldsFilled = true;
+                filled = this.isStep2FormFilled($form);
+
+                if (filled) {
+                    sessionStorage.removeItem(this.pendingStep2FillKey);
+                }
+
+                return filled;
+            },
+
+            scheduleStep2FillAttempts: function () {
+                var self = this;
+                var attempts = 0;
+                var maxAttempts = 40;
+
+                if (this.step2FillTimer) {
+                    window.clearInterval(this.step2FillTimer);
+                }
+
+                this.hideOverlay();
+
+                this.step2FillTimer = window.setInterval(function () {
+                    attempts += 1;
+
+                    if ($('#step2Form').length && self.fillStep2Form()) {
+                        window.clearInterval(self.step2FillTimer);
+                        self.step2FillTimer = null;
+                        return;
+                    }
+
+                    if (attempts >= maxAttempts) {
+                        window.clearInterval(self.step2FillTimer);
+                        self.step2FillTimer = null;
+                    }
+                }, 500);
             },
 
             fallbackToStep2: function () {
@@ -1030,7 +2083,7 @@
                 }
                 this.isProcessing = true;
 
-                this.showOverlay();
+                this.showOverlay(null, true);
 
                 window.fetch(step2Url, {
                     method: 'GET',
@@ -1090,63 +2143,83 @@
                 return normalized;
             },
 
+            readStorage: function () {
+                try {
+                    var raw = sessionStorage.getItem(this.storageKey);
+                    return raw ? this.normalizeData(JSON.parse(raw)) : null;
+                } catch (error) {
+                    return null;
+                }
+            },
+
+            mergeData: function (baseData, incomingData) {
+                var merged = {};
+                var key;
+
+                baseData = this.normalizeData(baseData || {});
+                incomingData = this.normalizeData(incomingData || {});
+
+                for (key in baseData) {
+                    if (Object.prototype.hasOwnProperty.call(baseData, key)) {
+                        merged[key] = baseData[key];
+                    }
+                }
+
+                for (key in incomingData) {
+                    if (!Object.prototype.hasOwnProperty.call(incomingData, key)) {
+                        continue;
+                    }
+                    if (incomingData[key]) {
+                        merged[key] = incomingData[key];
+                    }
+                }
+
+                return merged;
+            },
+
             persistData: function (data) {
                 data = this.normalizeData(data);
                 if (!data || $.isEmptyObject(data)) {
                     return false;
                 }
+                data = this.mergeData(this.readStorage(), data);
                 sessionStorage.setItem(this.storageKey, JSON.stringify(data));
                 return true;
             },
 
-            saveFromProductPage: function () {
-                if (!$('.product-customization').length) {
-                    return false;
+            pushCustomizationField: function (data, name, value) {
+                var normalizedName = this.normalizeKey(name);
+                var normalizedValue = $.trim(value || '');
+
+                if (normalizedName && normalizedValue) {
+                    data[normalizedName] = normalizedValue;
                 }
-
-                var data = {};
-                $('.product-customization-field').each(function () {
-                    var $fieldWrap = $(this);
-                    var name = $.trim($fieldWrap.attr('data-field-name') || '');
-                    var $inputs = $fieldWrap.find('[data-selector="customization-form-field"]');
-                    if (!name || !$inputs.length) {
-                        return;
-                    }
-
-                    var value = '';
-                    if ($inputs.first().is(':checkbox')) {
-                        value = $inputs.filter(':checked').map(function () {
-                            return $.trim($(this).val() || '');
-                        }).get().join(', ');
-                    } else {
-                        value = $.trim($inputs.first().val() || '');
-                    }
-
-                    if (value) {
-                        data[name] = value;
-                    }
-                });
-
-                return this.persistData(data);
             },
 
-            saveFromCart: function () {
-                var $wrapper = $('.collapse-wrapper').first();
-                if (!$wrapper.length) {
+            extractFieldFromObject: function (field) {
+                if (!field || typeof field !== 'object') {
+                    return null;
+                }
+
+                var name = field.name || field.fieldName || field.label || field.title || field.key || '';
+                var value = field.value || field.fieldValue || field.text || field.val || field.content || '';
+
+                if (!name || value === undefined || value === null || value === '') {
+                    return null;
+                }
+
+                return {
+                    name: name,
+                    value: value
+                };
+            },
+
+            isShippingCartItem: function (item) {
+                if (!item || !item.product || !item.product.id) {
                     return false;
                 }
 
-                var data = {};
-                $wrapper.find('ul li').each(function () {
-                    var $li = $(this);
-                    var value = $.trim($li.find('span').first().text());
-                    var label = IdeaTheme.checkoutAutoFill.normalizeKey($li.clone().children('span').remove().end().text());
-                    if (label && value) {
-                        data[label] = value;
-                    }
-                });
-
-                return this.persistData(data);
+                return IdeaTheme.cartLinkedItems.isShippingProduct(item.product.id);
             },
 
             extractFromIdeaCart: function () {
@@ -1154,33 +2227,60 @@
                     return null;
                 }
 
+                var self = this;
                 var data = {};
                 var item;
                 var fields;
                 var i;
                 var j;
                 var field;
+                var extracted;
+                var key;
 
                 for (i = 0; i < IdeaCart.items.length; i++) {
                     item = IdeaCart.items[i];
-                    fields = item.customizations ||
-                        item.customization ||
-                        item.productCustomizations ||
-                        (item.product && item.product.customizations) ||
-                        [];
 
-                    if (!fields || !fields.length) {
+                    if (self.isShippingCartItem(item)) {
                         continue;
                     }
 
-                    for (j = 0; j < fields.length; j++) {
-                        field = fields[j];
-                        if (field.name && field.value) {
-                            data[field.name] = field.value;
-                        } else if (field.fieldName && field.fieldValue) {
-                            data[field.fieldName] = field.fieldValue;
-                        } else if (field.label && field.text) {
-                            data[field.label] = field.text;
+                    fields = item.customizations ||
+                        item.customization ||
+                        item.productCustomizations ||
+                        item.customizationFields ||
+                        (item.product && item.product.customizations) ||
+                        [];
+
+                    if (fields && !$.isArray(fields) && typeof fields === 'object') {
+                        for (key in fields) {
+                            if (Object.prototype.hasOwnProperty.call(fields, key)) {
+                                self.pushCustomizationField(data, key, fields[key]);
+                            }
+                        }
+                    } else if ($.isArray(fields)) {
+                        for (j = 0; j < fields.length; j++) {
+                            field = fields[j];
+                            extracted = self.extractFieldFromObject(field);
+                            if (extracted) {
+                                self.pushCustomizationField(data, extracted.name, extracted.value);
+                            }
+                        }
+                    }
+
+                    if (item.attributes) {
+                        if ($.isArray(item.attributes)) {
+                            for (j = 0; j < item.attributes.length; j++) {
+                                extracted = self.extractFieldFromObject(item.attributes[j]);
+                                if (extracted) {
+                                    self.pushCustomizationField(data, extracted.name, extracted.value);
+                                }
+                            }
+                        } else if (typeof item.attributes === 'object') {
+                            for (key in item.attributes) {
+                                if (Object.prototype.hasOwnProperty.call(item.attributes, key)) {
+                                    self.pushCustomizationField(data, key, item.attributes[key]);
+                                }
+                            }
                         }
                     }
 
@@ -1192,39 +2292,122 @@
                 return $.isEmptyObject(data) ? null : data;
             },
 
-            getStoredData: function () {
-                var data = null;
+            parseCustomizationListItem: function ($item, data) {
+                var $span = $item.find('span').first();
+                var text;
+                var parts;
 
-                try {
-                    var raw = sessionStorage.getItem(this.storageKey);
-                    data = raw ? this.normalizeData(JSON.parse(raw)) : null;
-                    if (data && !$.isEmptyObject(data)) {
-                        sessionStorage.setItem(this.storageKey, JSON.stringify(data));
-                    }
-                } catch (error) {
-                    data = null;
+                if ($span.length) {
+                    this.pushCustomizationField(
+                        data,
+                        $item.clone().children('span').remove().end().text(),
+                        $span.text()
+                    );
+                    return;
                 }
 
-                if (this.hasRequiredData(data)) {
-                    return data;
+                text = $.trim($item.text());
+                parts = text.split(':');
+
+                if (parts.length >= 2) {
+                    this.pushCustomizationField(data, parts[0], parts.slice(1).join(':'));
+                }
+            },
+
+            extractFromCartDom: function () {
+                var self = this;
+                var data = {};
+                var selectors = [
+                    '.collapse-wrapper ul li',
+                    '#cart-items .cart-item:not(.fv-cart-shipping-item):not([data-fv-shipping-item="1"]) .collapse-wrapper li',
+                    '#cart-items .cart-item:not(.fv-cart-shipping-item):not([data-fv-shipping-item="1"]) ul li',
+                    '.cart-item-customization li',
+                    '.product-customization-list li'
+                ];
+                var index;
+
+                for (index = 0; index < selectors.length; index++) {
+                    $(selectors[index]).each(function () {
+                        self.parseCustomizationListItem($(this), data);
+                    });
                 }
 
-                data = this.normalizeData(this.extractFromIdeaCart());
-                if (this.hasRequiredData(data)) {
-                    this.persistData(data);
-                    return data;
+                $('.collapse-wrapper dl').each(function () {
+                    $(this).find('dt').each(function () {
+                        var $dt = $(this);
+                        var $dd = $dt.next('dd');
+                        if ($dd.length) {
+                            self.pushCustomizationField(data, $dt.text(), $dd.text());
+                        }
+                    });
+                });
+
+                return $.isEmptyObject(data) ? null : data;
+            },
+
+            collectCustomizationData: function (persist) {
+                var data = this.mergeData(
+                    this.readStorage(),
+                    this.mergeData(
+                        this.extractFromIdeaCart() || {},
+                        this.mergeData(
+                            this.extractFromCartDom() || {},
+                            this.isCartPage() ? {} : (this.readProductPageData() || {})
+                        )
+                    )
+                );
+
+                if (persist && !$.isEmptyObject(data)) {
+                    sessionStorage.setItem(this.storageKey, JSON.stringify(this.normalizeData(data)));
                 }
 
-                if (this.isCartPage()) {
-                    this.saveFromCart();
-                }
+                return data;
+            },
 
-                try {
-                    var savedRaw = sessionStorage.getItem(this.storageKey);
-                    return savedRaw ? this.normalizeData(JSON.parse(savedRaw)) : null;
-                } catch (error2) {
+            readProductPageData: function () {
+                if (!$('.product-customization').length) {
                     return null;
                 }
+
+                var data = {};
+                var self = this;
+
+                $('.product-customization-field').each(function () {
+                    var $fieldWrap = $(this);
+                    var name = $.trim($fieldWrap.attr('data-field-name') || '');
+                    var $inputs = $fieldWrap.find('[data-selector="customization-form-field"]');
+                    var value = '';
+
+                    if (!name || !$inputs.length) {
+                        return;
+                    }
+
+                    if ($inputs.first().is(':checkbox')) {
+                        value = $inputs.filter(':checked').map(function () {
+                            return $.trim($(this).val() || '');
+                        }).get().join(', ');
+                    } else {
+                        value = $.trim($inputs.first().val() || '');
+                    }
+
+                    self.pushCustomizationField(data, name, value);
+                });
+
+                return $.isEmptyObject(data) ? null : data;
+            },
+
+            saveFromProductPage: function () {
+                var data = this.readProductPageData();
+                return data ? this.persistData(data) : false;
+            },
+
+            saveFromCart: function () {
+                var data = this.extractFromCartDom();
+                return data ? this.persistData(data) : false;
+            },
+
+            getStoredData: function () {
+                return this.collectCustomizationData(true);
             },
 
             getFieldValue: function (data, key) {
@@ -1250,7 +2433,14 @@
             },
 
             parseDistrict: function (region) {
-                return $.trim(region || '').replace(/\s*\(\+[^)]*\)\s*$/i, '');
+                var value = $.trim(region || '').replace(/\s*\(\+[^)]*\)\s*$/i, '');
+                var commaIndex = value.indexOf(',');
+
+                if (commaIndex !== -1) {
+                    return $.trim(value.substring(0, commaIndex));
+                }
+
+                return value;
             },
 
             normalizePhoneNumber: function (phone) {
@@ -1319,23 +2509,32 @@
                 return { firstname: firstname, surname: surname };
             },
 
-            showOverlay: function () {
+            showOverlay: function (message, hideForm) {
+                var text = message || 'Ödeme sayfasına yönlendiriliyorsunuz...';
+
                 if ($('.fv-checkout-autofill-overlay').length) {
+                    $('.fv-checkout-autofill-overlay p').text(text);
+                    if (hideForm) {
+                        $('body').addClass('fv-checkout-autofill-submitting');
+                    }
                     return;
                 }
                 $('body').addClass('fv-checkout-autofill-active');
+                if (hideForm) {
+                    $('body').addClass('fv-checkout-autofill-submitting');
+                }
                 $('body').append(
                     '<div class="fv-checkout-autofill-overlay">' +
                         '<div class="fv-checkout-autofill-overlay-inner">' +
                             '<div class="fv-checkout-autofill-spinner"></div>' +
-                            '<p>Ödeme sayfasına yönlendiriliyorsunuz...</p>' +
+                            '<p>' + text + '</p>' +
                         '</div>' +
                     '</div>'
                 );
             },
 
             hideOverlay: function () {
-                $('body').removeClass('fv-checkout-autofill-active');
+                $('body').removeClass('fv-checkout-autofill-active fv-checkout-autofill-submitting');
                 $('.fv-checkout-autofill-overlay').remove();
             },
 
@@ -1369,6 +2568,7 @@
 
         addonProducts: {
             pendingProductIds: [],
+            pendingCustomizations: [],
             isChaining: false,
             isAddingChained: false,
             isProcessing: false,
@@ -1463,8 +2663,85 @@
                 }
             },
 
+            captureChainedCustomizations: function () {
+                var customizations = [];
+
+                try {
+                    customizations = IdeaCart.helpers.loadCustomizations(false) || [];
+                } catch (error) {
+                    customizations = this.readCustomizationsFromForm();
+                }
+
+                return customizations;
+            },
+
+            readCustomizationsFromForm: function () {
+                var customizations = [];
+                var customizationFieldIds = [];
+
+                $('.product-customization-field').each(function () {
+                    var fieldId = $(this).attr('data-field-id');
+                    var fieldName = $.trim($(this).attr('data-field-name') || '');
+                    var $fieldElement = $(this).find('[data-selector="customization-form-field"]');
+                    var fieldValue = '';
+                    var fieldType = $fieldElement.length ? $fieldElement[0].type : '';
+
+                    if (!fieldId || customizationFieldIds.indexOf(fieldId) >= 0 || !$fieldElement.length) {
+                        return;
+                    }
+
+                    customizationFieldIds.push(fieldId);
+
+                    if (fieldType === 'checkbox' || fieldType === 'radio') {
+                        $fieldElement.filter(':checked').each(function () {
+                            fieldValue = $.trim($(this).val() || '');
+                            if (fieldValue) {
+                                customizations.push({
+                                    id: fieldId,
+                                    value: fieldValue
+                                });
+                            }
+                        });
+                        return;
+                    }
+
+                    fieldValue = $.trim($fieldElement.val() || '');
+                    if (fieldValue) {
+                        customizations.push({
+                            id: fieldId,
+                            value: fieldValue
+                        });
+                    } else if (fieldName === IdeaTheme.shippingRegionFees.fieldName) {
+                        fieldValue = IdeaTheme.shippingRegionFees.getSelectedRegion();
+                        if (fieldValue) {
+                            customizations.push({
+                                id: fieldId,
+                                value: fieldValue
+                            });
+                        }
+                    }
+                });
+
+                return customizations;
+            },
+
+            buildChainedPostParams: function (productId) {
+                var postParams = {
+                    anticsrf: typeof anticsrf !== 'undefined' ? anticsrf : '',
+                    productId: productId,
+                    quantity: 1
+                };
+
+                if (this.pendingCustomizations.length) {
+                    postParams.customizations = this.pendingCustomizations;
+                }
+
+                return postParams;
+            },
+
             beginCheckout: function (productIds) {
                 this.pendingProductIds = (productIds || []).slice();
+                this.pendingCustomizations = this.captureChainedCustomizations();
                 this.isChaining = this.pendingProductIds.length > 0;
                 this.isProcessing = this.isChaining;
                 if (this.isChaining) {
@@ -1474,10 +2751,12 @@
 
             clearCheckout: function () {
                 this.pendingProductIds = [];
+                this.pendingCustomizations = [];
                 this.isChaining = false;
                 this.isAddingChained = false;
                 this.isProcessing = false;
                 this.lockDetailAddToCart(false);
+                IdeaTheme.cartLinkedItems.clearPendingMainCartItemId();
             },
 
             redirectToCart: function () {
@@ -1490,6 +2769,10 @@
                 if (!productId) {
                     self.clearCheckout();
                     $mainElement.removeClass('btn-loading');
+
+                    if (mainResponse && mainResponse.success && mainResponse.item) {
+                        IdeaTheme.cartLinkedItems.syncLinksFromCart(mainResponse.item.id);
+                    }
 
                     if (mainResponse && mainResponse.success && IdeaTheme.cart && typeof IdeaTheme.cart.showYourCartLabel === 'function') {
                         IdeaTheme.cart.showYourCartLabel($mainElement, mainResponse);
@@ -1507,8 +2790,15 @@
                     .attr('data-product-id', productId)
                     .attr('data-quantity', '1');
 
+                var savedPrePersist = IdeaCart.listeners.prePersist;
                 var savedPostPersist = IdeaCart.listeners.postPersist;
+
+                IdeaCart.listeners.prePersist = function (chainElement) {
+                    chainElement.addClass('btn-loading');
+                };
+
                 IdeaCart.listeners.postPersist = function (chainElement, chainResponse) {
+                    IdeaCart.listeners.prePersist = savedPrePersist;
                     IdeaCart.listeners.postPersist = savedPostPersist;
                     self.isAddingChained = false;
                     chainElement.removeClass('btn-loading');
@@ -1517,14 +2807,14 @@
                         IdeaApp.plugins.notification('Sepete eklenirken bir sorun oluştu.', 'warning');
                     }
 
+                    if (chainResponse.success && chainResponse.item) {
+                        IdeaTheme.cartLinkedItems.linkChainedItem(chainResponse.item);
+                    }
+
                     self.addPendingChainedProducts($mainElement, mainResponse);
                 };
 
-                IdeaCart.addItem($chainButton, {
-                    anticsrf: typeof anticsrf !== 'undefined' ? anticsrf : '',
-                    productId: productId,
-                    quantity: 1
-                });
+                IdeaCart.addItem($chainButton, self.buildChainedPostParams(productId));
             },
 
             updateCartContainerSafe: function () {
@@ -1547,10 +2837,23 @@
                 this.cartContent();
                 $('[data-selector="cart-item-count"]').html(IdeaCart.itemCount);
                 $('[data-selector="cart-total-price"]').html(IdeaApp.helpers.formatMoney(IdeaCart.totalPrice) + ' ' + mainCurrency);
+                IdeaTheme.cartLinkedItems.cleanupLinks();
+                IdeaTheme.cartLinkedItems.applyCartPageUI();
             },
             
             cartItemDelete: function(element) {
-                IdeaCart.deleteItem(element, element.attr('data-id'));
+                var cartItemId = String(element.attr('data-id') || '');
+
+                IdeaTheme.cartLinkedItems.syncLinksFromCart();
+
+                if (IdeaTheme.cartLinkedItems.getChildren(cartItemId).length) {
+                    IdeaTheme.cartLinkedItems.deleteLinkedChildren(cartItemId, function () {
+                        IdeaCart.deleteItem(element, cartItemId);
+                    });
+                    return;
+                }
+
+                IdeaCart.deleteItem(element, cartItemId);
             },
         
             cartContent: function () {
@@ -1573,8 +2876,9 @@
                                     const imageUrl = item.product.imageUrl;
                                     const imageDivClass = imageUrl ? "cart-list-item-image" : "cart-list-item-image no-picture";
                                     const imageSrc = imageUrl ? imageUrl : "{{ themeAsset(theme.settings.nopic_image) }}";
+                                    const isShippingFee = IdeaTheme.cartLinkedItems.isShippingProduct(item.product.id);
                                     return `
-                                        <div class="cart-list-item" data-cart-item-id="${item.id}">
+                                        <div class="cart-list-item${isShippingFee ? ' fv-cart-shipping-item' : ''}" data-cart-item-id="${item.id}">
                                             <div class="${imageDivClass}">
                                                 <a href="${item.product.url}">
                                                     <img src="${imageSrc}" />
@@ -1596,6 +2900,7 @@
                                                     <strong>${IdeaApp.helpers.formatMoney(item.price)}</strong>
                                                     <strong>${mainCurrency}</strong>
                                                 </div>
+                                                ${isShippingFee ? '' : `
                                                 <div class="cart-qty-and-delete">
                                                     <div class="cart-qty${item.product.stockAmount == 1 ? ' cart-qty-disabled' : ''}" data-selector="cart-qty-wrapper">
                                                         <a href="javascript:void(0)" class="cart-qty-minus" data-selector="cart-decrease-qty" aria-label="Decrease Quantity">
@@ -1632,6 +2937,7 @@
                                                         </a>
                                                     {% endif %}
                                                 </div>
+                                                `}
                                             </div>
                                         </div>
                                     `;
@@ -1823,6 +3129,7 @@
                     }
                     if (IdeaTheme.addonProducts.isChaining && IdeaTheme.addonProducts.pendingProductIds.length && element.attr('data-context') === 'detail') {
                         IdeaTheme.checkoutAutoFill.saveFromProductPage();
+                        IdeaTheme.cartLinkedItems.setPendingMainCartItemId(response.item.id);
                         IdeaTheme.addonProducts.addPendingChainedProducts(element, response);
                         return;
                     }
@@ -1863,6 +3170,8 @@
                     } else {
                         self.showCartButtons(response.item.product.id);
                     }
+                    IdeaTheme.cartLinkedItems.syncLinksFromCart();
+                    IdeaTheme.cartLinkedItems.applyCartPageUI();
                     self.updateCartContainer();
                 };
         
@@ -1875,8 +3184,17 @@
                     if (!response.success) {
                         return;
                     }
-                    self.showCartButtons(element.attr('data-product-id'));
+                    if (!IdeaTheme.cartLinkedItems.isCascadeDeleting) {
+                        IdeaTheme.cartLinkedItems.removeParent(element.attr('data-id'));
+                        self.showCartButtons(element.attr('data-product-id'));
+                        IdeaTheme.cartLinkedItems.removeCartRowFromDom(element.attr('data-id'));
+                    }
+                    IdeaTheme.cartLinkedItems.syncLinksFromCart();
+                    IdeaTheme.cartLinkedItems.applyCartPageUI();
                     self.updateCartContainer();
+                    if (!IdeaTheme.cartLinkedItems.isCascadeDeleting) {
+                        IdeaTheme.cartLinkedItems.refreshCartPageAfterDelete();
+                    }
                 };
 
                 IdeaCart.listeners.postFlush = function (element, response) {
@@ -1942,7 +3260,7 @@
 			$(window).scroll(function () {
 				self.scrollToggle($(this));
 			});
-			$(document).on('click tap', '[data-selector="cart-item-delete"]', function() {
+			$(document).on('click tap', '[data-selector="cart-item-delete"], [data-selector="delete-cart-item"]', function() {
 				self.cart.cartItemDelete($(this))
 			});
 			$(document).on('click tap', '[data-selector="openbox-close"]', function() {

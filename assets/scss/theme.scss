@@ -4525,30 +4525,360 @@ body {
         .product-customization-group-title {
             display: none;
         }
+        > .row {
+            flex-wrap: wrap;
+        }
+        + .product-customization-group {
+            margin-top: 8px;
+            padding-top: 4px;
+        }
+    }
+    > .row {
+        flex-wrap: wrap;
     }
     .product-customization-field {
-        margin-bottom: var(--spacer-4);
-        .control-label {
-            color: $color-text;
-            font-weight: 500;
+        flex: 0 0 100% !important;
+        max-width: 100% !important;
+        width: 100% !important;
+        margin-bottom: 20px;
+
+        .form-group.row {
+            width: 100%;
+            margin-left: 0;
+            margin-right: 0;
+
+            @media (min-width: 992px) {
+                flex-direction: column;
+                align-items: stretch;
+
+                > .control-label,
+                > [class*="col-lg-"],
+                > [class*="col-12"]:not(.control-label) {
+                    flex: 0 0 100% !important;
+                    max-width: 100% !important;
+                    width: 100% !important;
+                    padding-left: 0;
+                    padding-right: 0;
+                }
+            }
         }
+
+        .control-label {
+            display: block;
+            margin-bottom: 12px;
+            padding-right: 0;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+            font-size: 13px;
+            color: $color-text;
+        }
+
+        .form-group.row > [class*="col-"]:not(.control-label) {
+            position: relative;
+        }
+
+        .required {
+            position: absolute;
+            top: -26px;
+            right: 0;
+            color: #d92d20;
+            font-weight: 700;
+            line-height: 1;
+        }
+
+        &[data-field-name="Gönderim Bölgesi"] {
+            .fv-shipping-region-control,
+            .fv-shipping-region-picker,
+            .fv-shipping-region-search-wrap {
+                width: 100%;
+                max-width: 100%;
+            }
+        }
+
         .form-control {
             color: $color-text;
             background-color: $color-white;
-            border: 1px solid #b3b3b3;
+            border: 1px solid #e4ddd1;
+            border-radius: 10px;
+            min-height: 52px;
+            padding: 14px 16px;
+            font-size: 15px;
+            line-height: 1.4;
             box-shadow: none;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
             &:focus {
-                border-color: $color-text;
-                box-shadow: none;
+                border-color: $color-primary;
+                box-shadow: 0 0 0 3px rgba($color-primary, 0.12);
+                outline: none;
             }
         }
         select.form-control {
             color: $color-text;
-            border-color: #b3b3b3;
+            border-color: #e4ddd1;
         }
         textarea.form-control {
-            min-height: 96px;
+            min-height: 110px;
+            padding-top: 14px;
             resize: vertical;
+        }
+
+        .checkbox-custom-groups {
+            width: 100%;
+        }
+        .checkbox-custom {
+            position: relative;
+            display: block;
+            min-height: 52px;
+            margin: 0;
+            padding: 0;
+            border: 1px solid #e4ddd1;
+            border-radius: 10px;
+            background: #f7f3eb;
+            overflow: hidden;
+            transition: border-color 0.2s ease, background-color 0.2s ease;
+
+            input[type="checkbox"] {
+                position: absolute;
+                opacity: 0;
+                width: 1px;
+                height: 1px;
+                margin: 0;
+                pointer-events: none;
+            }
+
+            input[type="checkbox"] + label {
+                position: relative;
+                display: block;
+                width: 100%;
+                min-height: 52px;
+                margin: 0;
+                padding: 15px 16px 15px 54px;
+                color: $color-text;
+                font-size: 15px;
+                font-weight: 600;
+                line-height: 1.4;
+                cursor: pointer;
+                box-sizing: border-box;
+
+                &::before {
+                    content: '';
+                    position: absolute;
+                    left: 16px;
+                    top: 50%;
+                    transform: translateY(-50%);
+                    width: 22px;
+                    height: 22px;
+                    border: 2px solid #c9c0b0;
+                    border-radius: 6px;
+                    background: $color-white;
+                    box-sizing: border-box;
+                }
+
+                &::after {
+                    content: '';
+                    position: absolute;
+                    left: 23px;
+                    top: 50%;
+                    display: block;
+                    width: 6px;
+                    height: 11px;
+                    margin-top: -7px;
+                    border: 0;
+                    border-right: 2px solid $color-white;
+                    border-bottom: 2px solid $color-white;
+                    background: none;
+                    transform: rotate(45deg);
+                    opacity: 0;
+                    transition: opacity 0.15s ease;
+                }
+            }
+
+            input[type="checkbox"]:checked + label {
+                &::before {
+                    border-color: $color-primary;
+                    background: $color-primary;
+                }
+
+                &::after {
+                    opacity: 1;
+                }
+            }
+
+            &:has(input:checked) {
+                border-color: $color-primary;
+                background: rgba($color-primary, 0.08);
+            }
+        }
+
+        .fv-delivery-native-field {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
+        .fv-delivery-date-wrap,
+        .fv-delivery-time-wrap {
+            position: relative;
+            width: 100%;
+            max-width: 100%;
+        }
+        .fv-delivery-date-ui,
+        .fv-delivery-time-ui {
+            width: 100%;
+        }
+        .fv-delivery-date-options {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+            width: 100%;
+            @media (max-width: 991px) {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+            }
+            @media (max-width: 380px) {
+                gap: 8px;
+            }
+        }
+        .fv-delivery-date-option {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-height: 88px;
+            padding: 14px 10px;
+            border: 1px solid #e4ddd1;
+            border-radius: 12px;
+            background: #f7f3eb;
+            color: #1f1f1f;
+            cursor: pointer;
+            transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+            text-align: center;
+            margin: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            &:hover,
+            &:focus,
+            &:focus-within {
+                outline: none;
+                border-color: rgba($color-primary, 0.45);
+                box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+            }
+            &.is-selected {
+                background: $color-primary;
+                border-color: $color-primary;
+                color: $color-white;
+                box-shadow: none;
+                .fv-delivery-date-option-date {
+                    color: rgba(255, 255, 255, 0.86);
+                }
+                .fv-delivery-date-option-icon {
+                    color: $color-white;
+                }
+            }
+        }
+        .fv-delivery-date-option-date {
+            display: block;
+            width: 100%;
+            font-size: 13px;
+            line-height: 1.3;
+            color: #8a8a8a;
+            font-weight: 500;
+            @media (max-width: 991px) {
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+        }
+        .fv-delivery-date-option-label {
+            display: block;
+            width: 100%;
+            font-size: 16px;
+            line-height: 1.25;
+            font-weight: 700;
+            @media (max-width: 991px) {
+                font-size: 15px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+        }
+        .fv-delivery-date-option--calendar {
+            position: relative;
+            overflow: hidden;
+            .fv-delivery-date-calendar-input {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                margin: 0;
+                padding: 0;
+                border: 0;
+                opacity: 0.001;
+                cursor: pointer;
+                z-index: 3;
+                pointer-events: auto;
+                -webkit-appearance: none;
+                appearance: none;
+            }
+            .fv-delivery-date-option-icon,
+            .fv-delivery-date-option-label {
+                position: relative;
+                z-index: 1;
+                pointer-events: none;
+            }
+            .fv-delivery-date-option-icon {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: #8a8a8a;
+                margin-bottom: 0;
+            }
+            &.is-selected {
+                .fv-delivery-date-calendar-input {
+                    opacity: 0.001;
+                }
+            }
+        }
+        .fv-delivery-time-slots {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            width: 100%;
+            @media (max-width: 575px) {
+                grid-template-columns: 1fr;
+                gap: 10px;
+            }
+        }
+        .fv-delivery-time-slot {
+            min-height: 56px;
+            padding: 16px 18px;
+            border: 1px solid #d8d8d8;
+            border-radius: 8px;
+            background: $color-white;
+            color: $color-text;
+            font-size: 15px;
+            font-weight: 600;
+            line-height: 1.3;
+            text-align: center;
+            cursor: pointer;
+            transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+            &:hover,
+            &:focus {
+                outline: none;
+                border-color: $color-primary;
+            }
+            &.is-selected {
+                background: $color-primary;
+                border-color: $color-primary;
+                color: $color-white;
+            }
         }
         .fv-custom-date-wrap {
             position: relative;
@@ -4580,6 +4910,270 @@ body {
                 height: 1px;
                 opacity: 0;
                 pointer-events: none;
+            }
+        }
+        .fv-shipping-region-control {
+            position: relative;
+            &.fv-shipping-region-loading,
+            .fv-shipping-region-status {
+                display: flex;
+                align-items: center;
+                min-height: 48px;
+                padding: 12px 14px;
+                border: 1px solid #d8d8d8;
+                border-radius: 8px;
+                color: #666;
+                font-size: 14px;
+                background: #fafafa;
+            }
+            .fv-shipping-region-error {
+                color: #b42318;
+                border-color: #f2c7c2;
+                background: #fff5f5;
+            }
+        }
+        .fv-shipping-region-native {
+            display: none !important;
+        }
+        .fv-shipping-region-picker {
+            position: relative;
+            &.is-open {
+                .fv-shipping-region-panel {
+                    display: block;
+                }
+                .fv-shipping-region-value {
+                    display: none !important;
+                }
+                .fv-shipping-region-search {
+                    display: block !important;
+                    border-color: $color-primary;
+                    box-shadow: 0 0 0 3px rgba($color-primary, 0.12);
+                }
+                .fv-shipping-region-toggle {
+                    top: 50%;
+                    transform: translateY(-50%) rotate(180deg);
+                }
+            }
+            .fv-shipping-region-search-wrap {
+                position: relative;
+            }
+            .fv-shipping-region-value {
+                display: none;
+                width: 100%;
+                min-height: 52px;
+                padding: 14px 44px 14px 42px;
+                border-radius: 10px;
+                border: 1px solid #e4ddd1;
+                font-size: 15px;
+                line-height: 1.4;
+                color: $color-text;
+                background-color: $color-white;
+                background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cline x1='21' y1='21' x2='16.65' y2='16.65'/%3E%3C/svg%3E");
+                background-repeat: no-repeat;
+                background-position: 14px 50%;
+                word-break: break-word;
+                white-space: normal;
+                cursor: pointer;
+                transition: border-color 0.2s ease, box-shadow 0.2s ease;
+                &:hover {
+                    border-color: rgba($color-primary, 0.45);
+                }
+            }
+            &.has-value:not(.is-open) {
+                .fv-shipping-region-value {
+                    display: block;
+                }
+                .fv-shipping-region-search {
+                    display: none;
+                }
+                .fv-shipping-region-toggle {
+                    top: 16px;
+                    transform: none;
+                }
+            }
+            .fv-shipping-region-search {
+                width: 100%;
+                min-height: 52px;
+                padding: 14px 44px 14px 42px;
+                border-radius: 10px;
+                border: 1px solid #e4ddd1;
+                font-size: 15px;
+                line-height: 1.35;
+                background-color: $color-white;
+                background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cline x1='21' y1='21' x2='16.65' y2='16.65'/%3E%3C/svg%3E");
+                background-repeat: no-repeat;
+                background-position: 14px 50%;
+                transition: border-color .2s ease, box-shadow .2s ease;
+                &:focus {
+                    border-color: $color-primary;
+                    box-shadow: 0 0 0 3px rgba($color-primary, 0.12);
+                    outline: none;
+                }
+            }
+            .fv-shipping-region-toggle,
+            .fv-shipping-region-clear {
+                position: absolute;
+                top: 50%;
+                transform: translateY(-50%);
+                border: 0;
+                background: transparent;
+                color: #666;
+                width: 34px;
+                height: 34px;
+                padding: 0;
+                cursor: pointer;
+                z-index: 2;
+            }
+            .fv-shipping-region-clear {
+                display: none;
+            }
+            .fv-shipping-region-toggle {
+                right: 8px;
+                font-size: 0;
+                transition: transform .2s ease;
+                &::before {
+                    content: "";
+                    display: inline-block;
+                    width: 9px;
+                    height: 9px;
+                    border-right: 2px solid #666;
+                    border-bottom: 2px solid #666;
+                    transform: rotate(45deg);
+                    margin-top: -4px;
+                }
+            }
+            .fv-shipping-region-panel {
+                display: none;
+                position: absolute;
+                left: 0;
+                right: 0;
+                width: 100%;
+                min-width: 280px;
+                top: calc(100% + 8px);
+                z-index: 50;
+                max-height: 360px;
+                overflow: auto;
+                background: $color-white;
+                border: 1px solid #d8d8d8;
+                border-radius: 12px;
+                box-shadow: 0 16px 40px rgba(0, 0, 0, 0.12);
+                padding: 14px 0 10px;
+            }
+            .fv-shipping-region-section-title {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                padding: 0 16px 8px;
+                color: #333;
+                font-size: 14px;
+                font-weight: 600;
+            }
+            .fv-shipping-region-hint {
+                padding: 0 16px 12px;
+                color: #888;
+                font-size: 12px;
+                line-height: 1.5;
+            }
+            .fv-shipping-region-pin {
+                width: 14px;
+                height: 14px;
+                border: 2px solid #666;
+                border-radius: 50% 50% 50% 0;
+                transform: rotate(-45deg);
+                display: inline-block;
+                flex: 0 0 auto;
+            }
+            .fv-shipping-region-list {
+                display: flex;
+                flex-direction: column;
+            }
+            .fv-shipping-region-side,
+            .fv-shipping-region-item,
+            .fv-shipping-region-back {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                width: 100%;
+                border: 0;
+                background: transparent;
+                text-align: left;
+                padding: 13px 16px;
+                color: $color-text;
+                cursor: pointer;
+                font-size: 14px;
+                line-height: 1.4;
+                transition: background-color .15s ease;
+                &:hover {
+                    background: #f5f5f5;
+                }
+            }
+            .fv-shipping-region-side {
+                border-top: 1px solid #f0f0f0;
+            }
+            .fv-shipping-region-side-label {
+                font-weight: 500;
+            }
+            .fv-shipping-region-side-count {
+                margin-left: auto;
+                margin-right: 4px;
+                color: #888;
+                font-size: 12px;
+                white-space: nowrap;
+            }
+            .fv-shipping-region-item {
+                justify-content: flex-start;
+            }
+            .fv-shipping-region-back {
+                justify-content: flex-start;
+                gap: 8px;
+                color: #666;
+                font-size: 13px;
+                font-weight: 600;
+                border-bottom: 1px solid #efefef;
+                margin-bottom: 4px;
+            }
+            .fv-shipping-region-chevron {
+                color: #999;
+                font-size: 18px;
+                line-height: 1;
+                flex: 0 0 auto;
+            }
+            .fv-shipping-region-empty {
+                padding: 16px;
+                color: #888;
+                font-size: 13px;
+                line-height: 1.5;
+            }
+            .fv-shipping-region-pager {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                padding: 12px 16px 4px;
+                border-top: 1px solid #efefef;
+                position: sticky;
+                bottom: 0;
+                background: $color-white;
+            }
+            .fv-shipping-region-page-info {
+                color: #666;
+                font-size: 12px;
+                text-align: center;
+                flex: 1;
+            }
+            .fv-shipping-region-page-btn {
+                border: 1px solid #ddd;
+                background: #fff;
+                border-radius: 6px;
+                padding: 7px 12px;
+                font-size: 12px;
+                color: #333;
+                cursor: pointer;
+                &:disabled {
+                    opacity: .45;
+                    cursor: not-allowed;
+                }
             }
         }
         .checkbox-custom {
@@ -5113,7 +5707,7 @@ body[class*="current-page-cart"] {
     }
 }
 
-body.fv-checkout-autofill-active {
+body.fv-checkout-autofill-active.fv-checkout-autofill-submitting {
     #step2Form {
         visibility: hidden;
         height: 0;
@@ -5964,6 +6558,33 @@ body.fv-checkout-autofill-active {
 .product-addon-card-price {
     @include text-type-5;
     color: $color-text;
+}
+
+.fv-cart-shipping-item {
+    .cart-qty-and-delete,
+    .cart-item-quantity,
+    .cart-item-delete,
+    [data-selector="delete-cart-item"],
+    [data-selector="qty-wrapper"],
+    [data-selector="increase-qty"],
+    [data-selector="decrease-qty"] {
+        display: none !important;
+    }
+}
+
+#cart-container,
+#cart-popup-container {
+    .fv-cart-shipping-item,
+    .cart-item[data-fv-shipping-item="1"] {
+        .cart-item-quantity,
+        .cart-item-delete,
+        [data-selector="delete-cart-item"],
+        [data-selector="qty-wrapper"],
+        [data-selector="increase-qty"],
+        [data-selector="decrease-qty"] {
+            display: none !important;
+        }
+    }
 }
 
 /* Lütfen bu açıklama satırından sonra kod eklemeyiniz. */

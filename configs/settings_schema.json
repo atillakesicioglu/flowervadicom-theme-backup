@@ -3747,6 +3747,31 @@
 						}
 					]
 				}
+			},
+			{
+				"name": "Gönderim Bölgeleri",
+				"settings": {
+					"shipping_regions_status": {
+						"type": "checkbox",
+						"default_value": 0,
+						"label": "Gönderim Bölgesi Modülünü Aktif Et"
+					},
+					"shipping_tier_yakin_product_id": {
+						"type": "text",
+						"default_value": "803",
+						"label": "Yakın Varyant Ürün ID (350 TL)"
+					},
+					"shipping_tier_orta_product_id": {
+						"type": "text",
+						"default_value": "804",
+						"label": "Orta Varyant Ürün ID (550 TL)"
+					},
+					"shipping_tier_uzak_product_id": {
+						"type": "text",
+						"default_value": "805",
+						"label": "Uzak Varyant Ürün ID (950 TL)"
+					}
+				}
 			}
 		]
 	}
