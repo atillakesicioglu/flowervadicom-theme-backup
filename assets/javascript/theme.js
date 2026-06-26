@@ -859,6 +859,46 @@
                 return map[this.normalizeLabel(label)] || null;
             },
 
+            normalizeDistrict: function (district) {
+                return $.trim(district || '').toLocaleLowerCase('tr');
+            },
+
+            getSelectedDeliveryTimeSlot: function () {
+                var $field = $('.product-customization-field[data-field-name="Teslimat Saati"] [data-selector="customization-form-field"]');
+                var value = $.trim($field.val() || '');
+
+                if (value === '10:00 - 16:00') {
+                    return '10:00 - 14:00';
+                }
+
+                return value;
+            },
+
+            isMorningDeliverySlot: function (timeValue) {
+                timeValue = $.trim(timeValue || '');
+                return timeValue === '10:00 - 14:00' || timeValue === '10.00 - 14.00';
+            },
+
+            shouldWaiveShippingFee: function (item) {
+                var district;
+
+                if (!item || !item.district) {
+                    return false;
+                }
+
+                district = this.normalizeDistrict(item.district);
+
+                if (district === 'kağıthane') {
+                    return true;
+                }
+
+                if (district === 'şişli' || district === 'sarıyer' || district === 'beşiktaş') {
+                    return this.isMorningDeliverySlot(this.getSelectedDeliveryTimeSlot());
+                }
+
+                return false;
+            },
+
             getShippingProductId: function () {
                 var config = this.getConfig();
                 var item = this.findNeighborhood(this.getSelectedRegion());
@@ -867,6 +907,10 @@
                 var productId;
 
                 if (!config.active || !item || item.active === false) {
+                    return null;
+                }
+
+                if (this.shouldWaiveShippingFee(item)) {
                     return null;
                 }
 
