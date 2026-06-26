@@ -9,4 +9,7 @@
     };
 </script>
 <script type="text/javascript" src="{{ themeAsset('javascript/theme.js') }}"></script>
+{% if site.route.group == 'order' and site.route.name == 'step2' %}
+<script type="text/javascript" src="{{ themeAsset('javascript/checkout-step2.js') }}"></script>
+{% endif %}
 <script type="text/javascript" src="{{ themeAsset('javascript/navigation-menu.js') }}"></script>

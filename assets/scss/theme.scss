@@ -5734,6 +5734,65 @@ body.fv-checkout-autofill-active.fv-checkout-autofill-submitting {
     }
 }
 
+#step2Form {
+    .fv-step2-field-hidden {
+        display: none !important;
+    }
+}
+
+body.checkout-page-body.step2,
+body[class*="checkout-page"].step2 {
+    #step2Form {
+        @mixin fv-step2-hide-field($fieldId) {
+            .col-sm-4:has(> .custom-placeholder > #{$fieldId}),
+            .col-12.col-sm-4:has(> .custom-placeholder > #{$fieldId}),
+            .col-12:has(> .custom-placeholder.textarea-placeholder > #{$fieldId}) {
+                display: none !important;
+            }
+        }
+
+        @include fv-step2-hide-field('#phoneNumber');
+        @include fv-step2-hide-field('#billingPhoneNumber');
+        @include fv-step2-hide-field('#shippingIdentityRegistrationNumber');
+        @include fv-step2-hide-field('#billingIdentityRegistrationNumber');
+        @include fv-step2-hide-field('#shippingCountry');
+        @include fv-step2-hide-field('#billingCountry');
+
+        &:has(#differentBillingAddress:checked) #billing-address-wrapper,
+        #billing-address-wrapper {
+            display: block !important;
+        }
+
+        @mixin fv-step2-label($fieldId, $labelText) {
+            .custom-placeholder:has(#{$fieldId}) > label,
+            .custom-placeholder:has(#{$fieldId}) label,
+            .textarea-placeholder:has(#{$fieldId}) > label,
+            .textarea-placeholder:has(#{$fieldId}) label {
+                font-size: 0 !important;
+                line-height: 0 !important;
+
+                &::after {
+                    content: $labelText;
+                    font-size: 14px;
+                    line-height: 1.2;
+                    display: inline-block;
+                }
+            }
+        }
+
+        @include fv-step2-label('#firstname', 'Alıcı Adı');
+        @include fv-step2-label('#surname', 'Alıcı Soyadı');
+        @include fv-step2-label('#mobilePhoneNumber', 'Alıcı Telefon Numarası');
+        @include fv-step2-label('#address', 'Alıcı Adresi');
+        @include fv-step2-label('#billingFirstname', 'Gönderici Adı');
+        @include fv-step2-label('#billingSurname', 'Gönderici Soyadı');
+        @include fv-step2-label('#billingLocation', 'Gönderici İl');
+        @include fv-step2-label('#billingSubLocation', 'Gönderici İlçe');
+        @include fv-step2-label('#billingMobilePhoneNumber', 'Gönderici Telefon Numarası');
+        @include fv-step2-label('#billingAddress', 'Gönderici Adresi');
+    }
+}
+
 .fv-checkout-autofill-overlay {
     position: fixed;
     inset: 0;
@@ -6585,7 +6644,15 @@ body.fv-checkout-autofill-active.fv-checkout-autofill-submitting {
     [data-selector="delete-cart-item"],
     [data-selector="qty-wrapper"],
     [data-selector="increase-qty"],
-    [data-selector="decrease-qty"] {
+    [data-selector="decrease-qty"],
+    .collapse-wrapper,
+    a.collapse-title {
+        display: none !important;
+    }
+}
+
+body.current-page-cart {
+    .cart-buttons .btn-secondary {
         display: none !important;
     }
 }
@@ -6599,7 +6666,9 @@ body.fv-checkout-autofill-active.fv-checkout-autofill-submitting {
         [data-selector="delete-cart-item"],
         [data-selector="qty-wrapper"],
         [data-selector="increase-qty"],
-        [data-selector="decrease-qty"] {
+        [data-selector="decrease-qty"],
+        .collapse-wrapper,
+        a.collapse-title {
             display: none !important;
         }
     }

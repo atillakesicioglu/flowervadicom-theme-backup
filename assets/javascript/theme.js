@@ -1070,6 +1070,10 @@
                 return !!this.getShippingProductIds()[String(productId)];
             },
 
+            normalizeShippingProductTitle: function (text) {
+                return $.trim(String(text || '').replace(/\s+(Yakın|Orta|Uzak)\s*$/i, ''));
+            },
+
             getLinks: function () {
                 try {
                     return JSON.parse(sessionStorage.getItem(this.storageKey) || '{}') || {};
@@ -1319,6 +1323,8 @@
 
                 IdeaCart.items.forEach(function (item) {
                     var $row;
+                    var $titleLink;
+                    var cleanedTitle;
 
                     if (!self.isShippingProduct(item.product.id)) {
                         return;
@@ -1330,8 +1336,29 @@
                             .addClass('fv-cart-shipping-item')
                             .attr('data-fv-shipping-item', '1')
                             .attr('data-fv-product-id', item.product.id);
+
+                        $titleLink = $row.find('.cart-item-name a:not(.collapse-title)').first();
+                        if ($titleLink.length) {
+                            cleanedTitle = self.normalizeShippingProductTitle($titleLink.text());
+                            if (cleanedTitle && cleanedTitle !== $.trim($titleLink.text())) {
+                                $titleLink.text(cleanedTitle);
+                            }
+                        }
+
+                        $row.find('.cart-item-image img').each(function () {
+                            var $image = $(this);
+                            var cleanedAlt = self.normalizeShippingProductTitle($image.attr('alt'));
+
+                            if (cleanedAlt && cleanedAlt !== $.trim($image.attr('alt') || '')) {
+                                $image.attr('alt', cleanedAlt);
+                            }
+                        });
                     }
                 });
+
+                if (self.isCartPage()) {
+                    $('.cart-buttons .btn-secondary').hide();
+                }
             },
 
             deleteCartItemsById: function (cartItemIds, callback) {
@@ -1460,6 +1487,10 @@
             bootstrapStep2Fill: function () {
                 if (!this.isStep2Page()) {
                     return;
+                }
+
+                if (IdeaTheme.checkoutStep2Ui && typeof IdeaTheme.checkoutStep2Ui.init === 'function') {
+                    IdeaTheme.checkoutStep2Ui.init();
                 }
 
                 this.hideOverlay();
@@ -1621,16 +1652,21 @@
             step2ValuesStorageKey: 'fvCheckoutStep2Values',
 
             buildStep2InlineScript: function () {
+                var uiScript = IdeaTheme.checkoutStep2Ui && typeof IdeaTheme.checkoutStep2Ui.buildInlineScript === 'function'
+                    ? IdeaTheme.checkoutStep2Ui.buildInlineScript()
+                    : '';
+
                 return '(function($,w){' +
                     'if(!$)return;' +
+                    uiScript +
                     'var S={countryDone:0,locChangeFired:0,billing:0};' +
                     'function fp($f){if($f&&$f.length&&$.trim($f.val()||"")){$f.closest(".custom-placeholder,.selectbox,.select-placeholder").addClass("focused");}}' +
                     'function ni($f,v){if(!$f||!$f.length)return;var next=$.trim(v==null?"":v),e=$f[0],d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value");if($f.is("textarea")){$f.val(next).trigger("input");fp($f);return;}if(d&&d.set)d.set.call(e,next);else $f.val(next);e.dispatchEvent(new Event("input",{bubbles:true}));$f.trigger("input");fp($f);}' +
                     'function sv($f,v,fire){if(!$f||!$f.length)return;var next=String(v==null?"":v),e=$f[0],d=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,"value");if(d&&d.set)d.set.call(e,next);else $f.val(next);fp($f);if(fire&&e)e.dispatchEvent(new Event("change",{bubbles:true}));}' +
                     'function fillSub(v){var $sub=$("#shippingSubLocation,[name=subLocation],#subLocation").first(),next=$.trim(v.subLocation||"");if(!next||!$sub.length)return;var e=$sub[0],d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value");if(d&&d.set)d.set.call(e,next);else $sub.val(next);e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));$sub.trigger("input");fp($sub);}' +
-                    'function bill(v){if(S.billing)return;S.billing=1;var $c=$("#differentBillingAddress,[name=differentBillingAddress]"),$w=$("#billing-address-wrapper");$w.show().css("display","block");$c.closest(".checkbox-custom").addClass("active");if(!$c.is(":checked")&&$c[0])$c[0].click();ni($("#billingFirstname,[name=billingFirstname]").first(),v.billingFirstname);ni($("#billingSurname,[name=billingSurname]").first(),v.billingSurname);sv($("#billingCountry,[name=billingCountry]").first(),v.billingCountry,false);sv($("#billingLocation,[name=billingLocation]").first(),"",false);ni($("#billingSubLocation,[name=billingSubLocation]").first(),"");ni($("#billingPhoneNumber,[name=billingPhoneNumber]").first(),"");ni($("#billingMobilePhoneNumber,[name=billingMobilePhoneNumber]").first(),v.billingMobilePhoneNumber);ni($("#billingAddress,[name=billingAddress]").first(),"");}' +
+                    'function bill(v){if(S.billing)return;S.billing=1;var $c=$("#differentBillingAddress,[name=differentBillingAddress]"),$w=$("#billing-address-wrapper");$w.show().css("display","block");$c.closest(".checkbox-custom").addClass("active");if(!$c.is(":checked")&&$c[0])$c[0].click();ni($("#billingFirstname,[name=billingFirstname]").first(),v.billingFirstname);ni($("#billingSurname,[name=billingSurname]").first(),v.billingSurname);sv($("#billingCountry,[name=billingCountry]").first(),v.billingCountry,false);sv($("#billingLocation,[name=billingLocation]").first(),"",false);ni($("#billingSubLocation,[name=billingSubLocation]").first(),"");ni($("#billingPhoneNumber,[name=billingPhoneNumber]").first(),"");ni($("#billingMobilePhoneNumber,[name=billingMobilePhoneNumber]").first(),v.billingMobilePhoneNumber);ni($("#billingAddress,[name=billingAddress]").first(),"");if(typeof fvStep2Ui==="function")fvStep2Ui();}' +
                     'function complete(v){var $loc=$("#shippingLocation,[name=location]").first(),$sub=$("#shippingSubLocation,[name=subLocation]").first();return !!($.trim($("#firstname").val())&&$.trim($("#surname").val())&&$.trim($("#address").val())&&$.trim($("#mobilePhoneNumber").val())&&String($loc.val()||"")===String(v.location)&&$.trim($sub.val()));}' +
-                    'function fill(){var raw=sessionStorage.getItem("fvCheckoutStep2Values");if(!raw||!$("#step2Form").length)return;var v=JSON.parse(raw),$c=$("#shippingCountry,[name=country]").first(),$loc=$("#shippingLocation,[name=location]").first();ni($("#firstname,[name=firstname]").first(),v.firstname);ni($("#surname,[name=surname]").first(),v.surname);ni($("#address,[name=address]").first(),v.address);ni($("#phoneNumber,[name=phoneNumber]").first(),"");ni($("#mobilePhoneNumber,[name=mobilePhoneNumber]").first(),v.mobilePhoneNumber);if(!S.countryDone){if(String($c.val())===String(v.country)){S.countryDone=1;fp($c);}else{sv($c,v.country,true);if(String($c.val())===String(v.country))S.countryDone=1;}}if(String($loc.val())!==String(v.location)&&$loc.find("option[value=\'"+v.location+"\']").length){if(!S.locChangeFired){S.locChangeFired=1;sv($loc,v.location,true);}else{sv($loc,v.location,false);}}else if(String($loc.val())===String(v.location)){fp($loc);}if(String($loc.val())===String(v.location)){fillSub(v);}if($("input[name=invoiceType][value=individual]").length&&!$("input[name=invoiceType][value=individual]").is(":checked")){$("input[name=invoiceType][value=individual]").prop("checked",true).trigger("change");}bill(v);}' +
+                    'function fill(){if(typeof fvStep2Ui==="function")fvStep2Ui();var raw=sessionStorage.getItem("fvCheckoutStep2Values");if(!raw||!$("#step2Form").length)return;var v=JSON.parse(raw),$c=$("#shippingCountry,[name=country]").first(),$loc=$("#shippingLocation,[name=location]").first();ni($("#firstname,[name=firstname]").first(),v.firstname);ni($("#surname,[name=surname]").first(),v.surname);ni($("#address,[name=address]").first(),v.address);ni($("#phoneNumber,[name=phoneNumber]").first(),"");ni($("#mobilePhoneNumber,[name=mobilePhoneNumber]").first(),v.mobilePhoneNumber);if(!S.countryDone){if(String($c.val())===String(v.country)){S.countryDone=1;fp($c);}else{sv($c,v.country,true);if(String($c.val())===String(v.country))S.countryDone=1;}}if(String($loc.val())!==String(v.location)&&$loc.find("option[value=\'"+v.location+"\']").length){if(!S.locChangeFired){S.locChangeFired=1;sv($loc,v.location,true);}else{sv($loc,v.location,false);}}else if(String($loc.val())===String(v.location)){fp($loc);}if(String($loc.val())===String(v.location)){fillSub(v);}if($("input[name=invoiceType][value=individual]").length&&!$("input[name=invoiceType][value=individual]").is(":checked")){$("input[name=invoiceType][value=individual]").prop("checked",true).trigger("change");}bill(v);if(typeof fvStep2Ui==="function")fvStep2Ui();}' +
                     'function boot(){var n=0,t=setInterval(function(){var v=JSON.parse(sessionStorage.getItem("fvCheckoutStep2Values")||"{}");fill();if(complete(v)||++n>30){clearInterval(t);if(complete(v))sessionStorage.removeItem("fvCheckoutPendingStep2Fill");}},400);setTimeout(fill,500);setTimeout(fill,1500);setTimeout(fill,2500);}' +
                     'function start(){if(!$("#step2Form").length||!$("#shippingLocation option").length){setTimeout(start,200);return;}boot();}' +
                     'if(document.readyState==="complete"){start();}else{w.addEventListener("load",start);}' +
@@ -2610,6 +2646,187 @@
             }
         },
 
+        checkoutStep2Ui: {
+            eventsBound: false,
+
+            hiddenFieldSelectors: [
+                '#phoneNumber',
+                '#billingPhoneNumber',
+                '#shippingIdentityRegistrationNumber',
+                '#billingIdentityRegistrationNumber',
+                '#shippingCountry',
+                '#billingCountry'
+            ],
+
+            recipientLabelMap: {
+                '#firstname': 'Alıcı Adı',
+                '#surname': 'Alıcı Soyadı',
+                '#mobilePhoneNumber': 'Alıcı Telefon Numarası',
+                '#address': 'Alıcı Adresi'
+            },
+
+            billingLabelMap: {
+                '#billingFirstname': 'Gönderici Adı',
+                '#billingSurname': 'Gönderici Soyadı',
+                '#billingLocation': 'Gönderici İl',
+                '#billingSubLocation': 'Gönderici İlçe',
+                '#billingMobilePhoneNumber': 'Gönderici Telefon Numarası',
+                '#billingAddress': 'Gönderici Adresi'
+            },
+
+            buildInlineScript: function () {
+                return 'function fvStep2Ui(){var H=["#phoneNumber","#billingPhoneNumber","#shippingIdentityRegistrationNumber","#billingIdentityRegistrationNumber","#shippingCountry","#billingCountry"],V=["#billingLocation","#billingSubLocation"],i,$f,$c,id,$cb;function col($f){$c=$f.closest(".custom-placeholder,.select-placeholder,.textarea-placeholder").parent();return $c.length?$c:$f.closest(".col-sm-4,.col-sm-6,.col-lg-4").first();}for(i=0;i<H.length;i++){$f=$(H[i]);if($f.length){id=$f.attr("id");if($f.is("select")&&(id==="billingCountry"||id==="shippingCountry")){$f.val("1");}else if(!$f.is("select")){$f.val("");}$c=col($f);if($c.length)$c.hide().addClass("fv-step2-field-hidden");}}for(i=0;i<V.length;i++){$f=$(V[i]);if($f.length){$c=col($f);if($c.length)$c.removeClass("fv-step2-field-hidden").show();}}$cb=$("#differentBillingAddress,[name=differentBillingAddress]");if($cb.length){$cb.closest(".checkbox-custom").addClass("active");if(!$cb.is(":checked")&&$cb[0])$cb[0].click();else if(!$cb.is(":checked"))$cb.prop("checked",true).trigger("change");}$("#billing-address-wrapper").show().css("display","block");function sl(s,t){$f=$(s);if(!$f.length)return;var $l=$f.closest(".custom-placeholder").find("label,span.placeholder-text").first();if($l.length)$l.text(t);}sl("#firstname","Alıcı Adı");sl("#surname","Alıcı Soyadı");sl("#mobilePhoneNumber","Alıcı Telefon Numarası");sl("#address","Alıcı Adresi");sl("#billingFirstname","Gönderici Adı");sl("#billingSurname","Gönderici Soyadı");sl("#billingLocation","Gönderici İl");sl("#billingSubLocation","Gönderici İlçe");sl("#billingMobilePhoneNumber","Gönderici Telefon Numarası");sl("#billingAddress","Gönderici Adresi");$("body").addClass("fv-step2-customized");}';
+            },
+
+            setPlaceholderLabel: function ($field, text) {
+                var $label = $field.closest('.custom-placeholder').find('label, span.placeholder-text').first();
+
+                if ($label.length) {
+                    $label.text(text);
+                }
+            },
+
+            getFieldColumn: function ($field) {
+                var $column = $field.closest('.custom-placeholder, .select-placeholder, .textarea-placeholder').parent();
+
+                if ($column.length) {
+                    return $column;
+                }
+
+                return $field.closest('.col-sm-4, .col-sm-6, .col-lg-4').first();
+            },
+
+            hideField: function (selector) {
+                var $field = $(selector);
+                var fieldId;
+                var $container;
+
+                if (!$field.length) {
+                    return;
+                }
+
+                fieldId = $field.attr('id');
+
+                if ($field.is('select')) {
+                    if (fieldId === 'billingCountry' || fieldId === 'shippingCountry') {
+                        if ($field.find('option[value="1"]').length) {
+                            $field.val('1');
+                        }
+                    }
+                } else {
+                    $field.val('');
+                }
+
+                $container = this.getFieldColumn($field);
+
+                if ($container.length) {
+                    $container.addClass('fv-step2-field-hidden').hide();
+                }
+            },
+
+            showField: function (selector) {
+                var $field = $(selector);
+                var $container;
+
+                if (!$field.length) {
+                    return;
+                }
+
+                $container = this.getFieldColumn($field);
+
+                if ($container.length) {
+                    $container.removeClass('fv-step2-field-hidden').show();
+                }
+            },
+
+            applyLabelMap: function (labelMap) {
+                var self = this;
+                var selector;
+
+                for (selector in labelMap) {
+                    if (!Object.prototype.hasOwnProperty.call(labelMap, selector)) {
+                        continue;
+                    }
+
+                    if ($(selector).length) {
+                        self.setPlaceholderLabel($(selector), labelMap[selector]);
+                    }
+                }
+            },
+
+            ensureBillingCheckboxChecked: function () {
+                var $checkbox = $('#differentBillingAddress, [name="differentBillingAddress"]');
+                var $wrapper = $('#billing-address-wrapper');
+
+                if (!$checkbox.length) {
+                    return;
+                }
+
+                $wrapper.show().css('display', 'block');
+                $checkbox.closest('.checkbox-custom').addClass('active');
+
+                if (!$checkbox.is(':checked') && $checkbox[0]) {
+                    $checkbox[0].click();
+                } else if (!$checkbox.is(':checked')) {
+                    $checkbox.prop('checked', true).trigger('change');
+                }
+            },
+
+            customize: function () {
+                var index;
+
+                if (!$('#step2Form').length) {
+                    return;
+                }
+
+                for (index = 0; index < this.hiddenFieldSelectors.length; index++) {
+                    this.hideField(this.hiddenFieldSelectors[index]);
+                }
+
+                this.showField('#billingLocation');
+                this.showField('#billingSubLocation');
+
+                this.applyLabelMap(this.recipientLabelMap);
+                this.applyLabelMap(this.billingLabelMap);
+                this.ensureBillingCheckboxChecked();
+
+                $('body').addClass('fv-step2-customized');
+            },
+
+            bindEvents: function () {
+                var self = this;
+
+                if (this.eventsBound) {
+                    return;
+                }
+
+                this.eventsBound = true;
+
+                $(document).on('change.fvStep2Ui', '#differentBillingAddress', function () {
+                    if (!$(this).is(':checked')) {
+                        self.ensureBillingCheckboxChecked();
+                        return;
+                    }
+
+                    window.setTimeout(function () {
+                        self.customize();
+                    }, 50);
+                    window.setTimeout(function () {
+                        self.customize();
+                    }, 300);
+                });
+            },
+
+            init: function () {
+                if (!$('#step2Form').length) {
+                    return;
+                }
+
+                this.customize();
+                this.bindEvents();
+            }
+        },
+
         addonProducts: {
             pendingProductIds: [],
             pendingCustomizations: [],
@@ -2776,7 +2993,9 @@
                     quantity: 1
                 };
 
-                if (this.pendingCustomizations.length) {
+                // IdeaSoft gönderim ürünlerinde aynı özelleştirme alanları zorunlu;
+                // sepette gösterim CSS/JS ile gizleniyor.
+                if (IdeaTheme.cartLinkedItems.isShippingProduct(productId) && this.pendingCustomizations.length) {
                     postParams.customizations = this.pendingCustomizations;
                 }
 
@@ -2847,11 +3066,17 @@
                     self.isAddingChained = false;
                     chainElement.removeClass('btn-loading');
 
-                    if (!chainResponse.success && typeof IdeaApp.plugins !== 'undefined' && IdeaApp.plugins.notification) {
-                        IdeaApp.plugins.notification('Sepete eklenirken bir sorun oluştu.', 'warning');
+                    if (!chainResponse.success) {
+                        if (typeof IdeaApp.plugins !== 'undefined' && IdeaApp.plugins.notification) {
+                            IdeaApp.plugins.notification('Sepete eklenirken bir sorun oluştu.', 'warning');
+                        }
+                        self.clearCheckout();
+                        $mainElement.removeClass('btn-loading');
+                        self.updateCartContainerSafe();
+                        return;
                     }
 
-                    if (chainResponse.success && chainResponse.item) {
+                    if (chainResponse.item) {
                         IdeaTheme.cartLinkedItems.linkChainedItem(chainResponse.item);
                     }
 
@@ -2935,7 +3160,7 @@
                                                     </div>
                                                 ` : ''}
                                                 <div class="cart-list-item-title">
-                                                    <a href="${item.product.url}">${item.product.fullName}</a>
+                                                    <a href="${item.product.url}">${isShippingFee ? IdeaTheme.cartLinkedItems.normalizeShippingProductTitle(item.product.fullName) : item.product.fullName}</a>
                                                 </div>
                                                 <div class="cart-list-item-price">
                                                     <span>${item.quantity}</span>
