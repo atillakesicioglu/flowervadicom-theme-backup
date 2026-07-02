@@ -924,6 +924,32 @@
                 distance = $.trim(item.distance || 'orta').toLowerCase();
                 productId = parseInt(tiers[distance], 10);
                 return productId || null;
+            },
+
+            getShippingVariantValue: function (productId) {
+                var config = this.getConfig();
+                var tiers = config.tiers || {};
+                var item = this.findNeighborhood(this.getSelectedRegion());
+                var distance;
+                var variantByDistance = {
+                    yakin: '15',
+                    orta: '16',
+                    uzak: '17'
+                };
+                var variantByProductId = {};
+
+                variantByProductId[String(tiers.yakin || '803')] = '15';
+                variantByProductId[String(tiers.orta || '804')] = '16';
+                variantByProductId[String(tiers.uzak || '805')] = '17';
+
+                if (item && item.distance) {
+                    distance = $.trim(item.distance).toLowerCase();
+                    if (variantByDistance[distance]) {
+                        return variantByDistance[distance];
+                    }
+                }
+
+                return variantByProductId[String(productId)] || null;
             }
         },
 
@@ -2992,11 +3018,14 @@
                     productId: productId,
                     quantity: 1
                 };
+                var variantValue;
 
-                // IdeaSoft gönderim ürünlerinde aynı özelleştirme alanları zorunlu;
-                // sepette gösterim CSS/JS ile gizleniyor.
-                if (IdeaTheme.cartLinkedItems.isShippingProduct(productId) && this.pendingCustomizations.length) {
-                    postParams.customizations = this.pendingCustomizations;
+                if (IdeaTheme.cartLinkedItems.isShippingProduct(productId)) {
+                    // Gönderim ürünleri (803/804/805) varyant bazlı; çiçek özelleştirme ID'leri geçersiz.
+                    variantValue = IdeaTheme.shippingRegionFees.getShippingVariantValue(productId);
+                    if (variantValue) {
+                        postParams.variants = { 0: String(variantValue) };
+                    }
                 }
 
                 return postParams;

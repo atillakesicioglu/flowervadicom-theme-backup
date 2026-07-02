@@ -6582,35 +6582,45 @@ body[class*="checkout-page"].step2 {
 }
 
 .product-addon-group.is-open .product-addon-group-body {
-    display: block;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--spacer-3);
 }
 
 .product-addon-card {
     display: flex;
-    align-items: center;
-    gap: var(--spacer-4);
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spacer-2);
     width: 100%;
+    min-width: 0;
     padding: var(--spacer-3);
-    margin-bottom: var(--spacer-3);
+    margin-bottom: 0;
     border: 2px solid transparent;
+    border-radius: 4px;
     background: transparent;
     cursor: pointer;
     text-align: left;
     transition: border-color .2s ease;
-    &:last-child {
-        margin-bottom: 0;
+    &.is-selected {
+        border-color: $color-primary;
     }
-    &.is-selected .product-addon-card-media {
-        border-color: #c2185b;
+
+    @include min($lg) {
+        flex-direction: row;
+        align-items: center;
+        gap: var(--spacer-4);
+        padding: var(--spacer-3);
     }
 }
 
 .product-addon-card-media {
-    flex: 0 0 72px;
-    width: 72px;
-    height: 72px;
+    flex: 0 0 auto;
+    width: 100%;
+    aspect-ratio: 1;
+    height: auto;
     overflow: hidden;
-    border: 2px solid #e5e5e5;
+    border: 0;
     background-color: #f7f7f7;
     img {
         width: 100%;
@@ -6618,23 +6628,54 @@ body[class*="checkout-page"].step2 {
         object-fit: cover;
         display: block;
     }
+
+    @include min($lg) {
+        flex: 0 0 96px;
+        width: 96px;
+        height: 96px;
+        aspect-ratio: auto;
+    }
 }
 
 .product-addon-card-content {
     display: flex;
     flex-direction: column;
-    gap: var(--spacer-2);
+    gap: var(--spacer-1);
+    min-width: 0;
+
+    @include min($lg) {
+        gap: var(--spacer-2);
+        flex: 1;
+    }
 }
 
 .product-addon-card-title {
-    @include text-type-4;
+    @include text-type-5;
     color: $color-text;
     text-transform: uppercase;
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+
+    @include min($lg) {
+        @include text-type-4;
+        display: block;
+        -webkit-line-clamp: unset;
+        overflow: visible;
+    }
 }
 
 .product-addon-card-price {
     @include text-type-5;
     color: $color-text;
+    font-size: var(--font-size-12);
+    line-height: 1.2;
+
+    @include min($lg) {
+        font-size: inherit;
+    }
 }
 
 .fv-cart-shipping-item {
